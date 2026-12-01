@@ -1,0 +1,25 @@
+# secrets
+.env
+backend/.env
+
+# python
+__pycache__/
+*.pyc
+backend/.venv/
+backend/*.db
+backend/uploads/
+.pytest_cache/
+
+# node
+frontend/node_modules/
+frontend/dist/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+
+# office lock files
+~$*
+
+# local logs and editor settings
+*.log
+.vscode/
