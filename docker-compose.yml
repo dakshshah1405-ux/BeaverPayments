@@ -1,0 +1,42 @@
+# ClubLedger deployment (architecture Figure 1): web (Nginx + React build), api (FastAPI + agents), db (PostgreSQL).
+#   cp backend/.env.example backend/.env   # add ANTHROPIC_API_KEY
+#   docker compose up --build
+#   docker compose exec api python -m app.seed
+# Then open http://localhost:8080
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: clubledger
+      POSTGRES_PASSWORD: clubledger
+      POSTGRES_DB: clubledger
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clubledger"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://clubledger:clubledger@db:5432/clubledger
+      UPLOAD_DIR: /data/uploads
+      CORS_ORIGINS: http://localhost:8080
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  uploads:
