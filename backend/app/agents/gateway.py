@@ -90,14 +90,18 @@ def structured(task: AgentTask | None, system: str, content, schema: dict, effor
 
 def run_tools(task: AgentTask | None, system: str, content, tools: list[dict],
               handlers: dict[str, Callable[[dict], object]], schema: dict, effort: str = "medium",
-              max_turns: int = 8, max_tokens: int = 16000, model: str | None = None) -> tuple[dict, list[dict]]:
+              max_turns: int = 8, max_tokens: int = 16000, model: str | None = None,
+              history: list[dict] | None = None) -> tuple[dict, list[dict]]:
     """Manual tool loop (we own the loop so every tool call is logged and read-only).
+    `history` is earlier chat turns (alternating user/assistant, starting with user).
     Returns (final_json, tool_trace)."""
-    messages = [{"role": "user", "content": content}]
+    messages = list(history or []) + [{"role": "user", "content": content}]
     trace: list[dict] = []
-    for _ in range(max_turns):
+    for turn in range(max_turns):
+        # on the last turn tools are switched off, so the model answers with what it has found so far
+        last = {"tool_choice": {"type": "none"}} if turn == max_turns - 1 else {}
         resp = _call(task, model=model, system=system, max_tokens=max_tokens, tools=tools, messages=messages,
-                     output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
+                     output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}}, **last)
         if resp.stop_reason == "pause_turn":
             messages.append({"role": "assistant", "content": resp.content})
             continue
