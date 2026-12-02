@@ -208,6 +208,14 @@ def test_assistant_refuses_money_actions_and_routes_checks(env):
     assert r["intent"] == "unclear"
 
 
+def test_assistant_answers_rules_questions_without_checking_a_request(env):
+    client, _, as_ = env
+    r = client.post("/api/assistant", json={"text": "How much does UPAC give for speaker fees?"},
+                    headers=as_("member")).json()
+    assert r["intent"] == "rules_question"
+    assert r["result"]["refs"] and "request_id" not in r["result"]
+
+
 def test_assistant_respects_roles(env):
     client, _, as_ = env
     r = client.post("/api/assistant", json={"text": "Check my Garba Night request"}, headers=as_("member")).json()
