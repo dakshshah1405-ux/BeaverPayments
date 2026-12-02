@@ -1,6 +1,6 @@
 """Controllers for the AI Assistant (UC-06), the Decision Log and the stored rules."""
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,8 +14,14 @@ from ..repositories import AgentRepository, DecisionRepository, RuleRepository
 router = APIRouter(prefix="/api", tags=["agents"])
 
 
+class ChatTurn(BaseModel):
+    from_: str = Field(alias="from")  # user | bot
+    text: str
+
+
 class AskIn(BaseModel):
     text: str
+    history: list[ChatTurn] = []  # earlier messages on the page, so follow-ups like "what about food?" work
 
 
 class SuggestionDecision(BaseModel):
@@ -28,7 +34,8 @@ def ask(body: AskIn, actor: Actor = Depends(require_roles(*ANY_ROLE)), db: Sessi
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "Type a request.")
-    res = orchestrator.run(db, actor.org_id, actor.user.id, actor.role, text[:2000])
+    history = [{"from": h.from_, "text": h.text} for h in body.history[-10:]]
+    res = orchestrator.run(db, actor.org_id, actor.user.id, actor.role, text[:2000], history)
     db.commit()
     return res
 

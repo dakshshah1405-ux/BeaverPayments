@@ -29,7 +29,8 @@ AUTH_MODE = os.environ.get("AUTH_MODE", "dev")          # dev | microsoft
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # One model per agent; each can be changed in .env without code changes.
 AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5")                      # default for anything unlisted
-MODEL_ORCHESTRATOR = os.environ.get("MODEL_ORCHESTRATOR", "claude-haiku-5-5")   # routing only
+# AI Assistant chat agent. Haiku skipped the lookup tools and returned empty answers in testing.
+MODEL_ASSISTANT = os.environ.get("MODEL_ASSISTANT", "claude-sonnet-5-5")
 MODEL_RECEIPT = os.environ.get("MODEL_RECEIPT", "claude-haiku-5-5")             # simple extraction from a photo
 MODEL_COMPLIANCE = os.environ.get("MODEL_COMPLIANCE", "claude-sonnet-5-5")      # switch to claude-opus-5-5 if the eval misses 90%
 MODEL_PLANNER = os.environ.get("MODEL_PLANNER", "claude-sonnet-5-5")
