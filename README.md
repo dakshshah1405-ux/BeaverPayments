@@ -8,7 +8,8 @@ CMPSC 320 project, Fall 2026.
 - **Receipt Agent** reads a receipt photo or PDF and fills in store, date and total; the member confirms.
 - **Planner Agent** drafts a semester budget from last year's spending; the treasurer accepts, edits or rejects each line.
 - **Audit Agent** flags duplicate receipts and over-budget lines and explains them.
-- **Orchestrator Agent** (LangGraph) routes requests typed on the AI Assistant page.
+- **AI Assistant** answers questions about the budget, reimbursements, requests and UPAC rules using read-only
+  lookup tools picked by role, and can run the agents above. With the AI off, a LangGraph keyword router takes over.
 
 Agents have read-only tools. They cannot approve, pay or delete anything; every suggestion and human decision
 goes to the Decision Log. Without an API key the app runs in degraded mode (basic rule checks, manual entry).
@@ -52,7 +53,7 @@ cd backend && .venv/Scripts/python -m tests.eval_compliance   # Compliance Agent
 
 ## Models
 
-Set per agent in `backend/.env`: Orchestrator and Receipt default to `claude-haiku-5-5`; Compliance, Planner
+Set per agent in `backend/.env`: Receipt defaults to `claude-haiku-5-5`; the AI Assistant, Compliance, Planner
 and Audit default to `claude-sonnet-5-5`. Any of them can be switched (e.g. `MODEL_COMPLIANCE=claude-opus-5-5`)
 without code changes.
 
