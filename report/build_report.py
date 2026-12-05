@@ -422,13 +422,14 @@ anchor = pd[0]
 for txt in reversed(C.DESCRIPTION_EXTRA):
     anchor.addnext(para(T_BODY, txt))
 
-# Revision table: add the final row
+# Revision table: add the final-report rows
 rev_tbl = body[[i for i, el in enumerate(body) if el.tag == qn("w:p") and text_of(el).strip() == "Revision"][0] + 1]
 last = rev_tbl.findall(qn("w:tr"))[-1]
-row = strip_ids(copy.deepcopy(last))
-for tc, txt in zip(row.findall(qn("w:tc")), C.REVISION_ROW):
-    set_cell_text(tc, txt)
-rev_tbl.append(row)
+for rev in C.REVISION_ROWS:
+    row = strip_ids(copy.deepcopy(last))
+    for tc, txt in zip(row.findall(qn("w:tc")), rev):
+        set_cell_text(tc, txt)
+    rev_tbl.append(row)
 
 # Terminology: add terms from the requirements doc that the architecture doc lacked
 term_tbl = body[[i for i, el in enumerate(body) if el.tag == qn("w:p") and text_of(el).strip() == "Terminology"][0] + 1]

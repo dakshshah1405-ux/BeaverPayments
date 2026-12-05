@@ -12,15 +12,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SHOTS = ROOT / "screenshots"
 
-VERSION = "1.3v"
-DATE = "11/30/2026"
-REVISION_ROW = (
-    "V1.3",
-    "11/30/2026",
-    "Final report. Combines the requirements and architecture documents and adds the implementation, "
-    "changes in design, test results and conclusion. Project renamed from ClubLedger to BeaverPayments "
-    "(older diagrams still show the old name).",
-)
+VERSION = "1.4v"
+DATE = "12/04/2026"
+REVISION_ROWS = [
+    ("V1.3", "11/30/2026",
+     "Final report. Combines the requirements and architecture documents and adds the implementation, "
+     "changes in design, test results and conclusion."),
+    ("V1.4", "12/04/2026",
+     "Updated final report. Project renamed from ClubLedger to BeaverPayments (older diagrams still show the old "
+     "name). UC-05 and UC-07 built, the adviser reminder from UC-04 added, the AI Assistant changed to a chat agent "
+     "(Problem #7), 10 cases added to the Compliance Agent evaluation, and test results updated."),
+]
 
 OBJECTIVES = [
     "Provide one place for each organization to manage its budgets, funding requests, receipts and approvals.",
@@ -110,19 +112,35 @@ IMPLEMENTATION = [
           "was added. The role check lets a viewer make GET requests to the pages a member can see and refuses everything else "
           "with HTTP 403, so the former treasurer can still look up last year's records but cannot approve, submit or invite."),
 
+    ("h4", "Problem #7: The AI Assistant could only do a fixed list of jobs"),
+    ("p", "The design's Orchestrator sorted every message into one of a few jobs (check a request, draft a budget, run an "
+          "audit, refuse a money action) and sent it to that agent. When the app was used, a general question such as "
+          "'How much does UPAC give for speakers?' fit none of them, so it was sent to the request check and the user got a "
+          "report on Garba Night instead of an answer. Questions like 'How much is left in Food?' could not be answered at all. "
+          "Solution: the AI Assistant became one chat agent that decides which lookups it needs. Its tools are all read-only: "
+          "the budget for any semester, the user's reimbursements, all reimbursements, funding requests, the Decision Log, the "
+          "stored rules and the handbook, plus the Compliance, Planner and Audit Agents. The safety rules moved into code: the "
+          "tools a person gets are picked from their role (a member's assistant has no tool that shows other people's "
+          "reimbursements), a request to approve or pay gets a fixed refusal, handbook sections in an answer are checked "
+          "against the stored ones, and people are sent to Claude as 'member #id'. The LangGraph graph is kept: it calls the "
+          "chat agent first and falls back to keyword routing when the AI is off. In testing, Claude Haiku 5.5 often answered "
+          "without using the tools, so the assistant uses Claude Sonnet 5.5; prompt caching keeps a question at about 2 to 3 "
+          "cents."),
+
     ("h2", "Changes in Design"),
     ("p", "The following changes were made to the design from Section 3 while implementing it:"),
     ("tcaption", "Changes in Design"),
     ("table", (("Design element", "Change and reason"), [
-        ("Handbook search (pgvector)", "PostgreSQL full-text search behind the same search_handbook tool (Problem #1). pgvector is planned before the demo."),
-        ("One Claude model for all agents", "Each agent has its own model setting. The Orchestrator and Receipt Agent use Claude Haiku 5.5 and the others use Claude Sonnet 5.5, to keep cost down. It can be changed in the .env file."),
+        ("Handbook search (pgvector)", "PostgreSQL full-text search behind the same search_handbook tool (Problem #1). pgvector can be added later behind the same tool."),
+        ("One Claude model for all agents", "Each agent has its own model setting. The Receipt Agent uses Claude Haiku 5.5 to keep cost down and the others use Claude Sonnet 5.5 (the AI Assistant moved from Haiku to Sonnet, Problem #7). It can be changed in the .env file."),
+        ("Orchestrator Agent", "Replaced by a chat agent with read-only tools picked by role (Problem #7). The LangGraph keyword router is kept for when the AI is off."),
         ("Compliance Agent", "Added a citation check in code and a deterministic rule engine that runs on every validation (Problems #2 and #3)."),
         ("Audit Agent", "Duplicate and over-budget detection is plain code so it is repeatable; Claude only writes the explanation."),
         ("LLM gateway", "All Claude calls go through one module that removes emails and names (QA-PR-01), records token use per AgentTask, and switches the app to degraded mode when the API fails (QA-AV-01)."),
         ("Budget status", "Added 'planned' and 'active' states (Problem #4)."),
         ("Microsoft OAuth sign-in", "Dev login with a role picker; OAuth stays behind a setting (Problem #5)."),
         ("S3 receipt storage", "Receipts are stored on the server's disk through the StorageClient interface; S3 or MinIO can replace it by configuration."),
-        ("SendGrid email", "Notifications (invites, the handoff request and its 7-day reminder) are in-app and written to the audit log; email can be added in the Notifier class when a SendGrid key is available."),
+        ("SendGrid email", "Notifications (invites, the adviser's 5-day reminder, the handoff request and its 7-day reminder) are in-app and written to the audit log; email can be added in the Notifier class when a SendGrid key is available."),
         ("Roles", "Added a read-only 'viewer' role for the former treasurer (Problem #6)."),
         ("Member invites (UC-07)", "Without email or Microsoft sign-in, an invited person appears on the sign-in page and joins the first time they sign in."),
         ("Database", "SQLite for development on a laptop without Docker; Docker Compose with PostgreSQL is provided for deployment (same SQLAlchemy models)."),
@@ -132,8 +150,10 @@ IMPLEMENTATION = [
     ("p", "ClubLedger was built in the order of the 'Must' requirements: the data model and role checks first, then budgets "
           "and funding requests with the Compliance Agent, then reimbursements with the Receipt Agent, approvals, the AI Assistant "
           "and the Decision Log. The Year-End Handoff (UC-05) and the Members page (UC-07) "
-          "were built last. All seven use cases are implemented. Two exception paths are not: the adviser reminder after 5 days "
-          "(UC-04) and email invites (UC-07), which need email."),
+          "were built last. All seven use cases are implemented. One exception path is not: email invites (UC-07), which need "
+          "email. There is no scheduler, so the 5-day adviser reminder (UC-04) and the 7-day handoff reminder (UC-05) are "
+          "checked when the approval queue or the handoff page is opened; the Approvals page also shows how many days an "
+          "expense has waited for the adviser."),
     ("h3", "Server & Database Implementation"),
     ("p", "The server is a FastAPI application organized in the same layers as Figure 5 (layered view): routers (controllers) "
           "receive the request, services hold the use case logic, and repository classes (DAOs) are the only code that queries "
@@ -151,17 +171,19 @@ IMPLEMENTATION = [
           "exported as PDF files with ReportLab."),
     ("h3", "Agent Implementation"),
     ("p", "The agents use the Anthropic Python SDK [8]. Each agent is a short Python module with a system prompt, a JSON schema "
-          "for its answer (structured outputs) and, for the Compliance Agent, a tool loop with three read-only tools: get_request, "
-          "list_rules and search_handbook. No agent has a tool that approves, pays or deletes anything (QA-SE-02). Each run is "
+          "for its answer (structured outputs) and, for the Compliance Agent and the AI Assistant, a tool loop with read-only "
+          "tools (for the Compliance Agent: get_request, list_rules and search_handbook). No agent has a tool that approves, pays or deletes anything (QA-SE-02). Each run is "
           "saved as an AgentTask and each output as an AgentSuggestion; nothing changes until a person accepts it, and that decision "
           "is written to the Decision Log (FR-14)."),
-    ("p", "The Orchestrator Agent is a LangGraph graph [9] with the steps classify, role_gate and one node per specialist agent. "
-          "The role check is plain code, not a model decision, so a member cannot use the assistant to reach a treasurer-only "
-          "action, and any request to approve or move money is refused. All model calls go through one gateway module:"),
+    ("p", "The AI Assistant is a LangGraph graph [9]. Its first step is the chat agent from Problem #7, which gets only the "
+          "tools the user's role allows; the role check is plain code, not a model decision, so a member cannot use the "
+          "assistant to reach a treasurer-only action, and any request to approve or move money is refused. If the AI is "
+          "unavailable, the graph continues with keyword routing, a role check and one node per specialist agent. All model "
+          "calls go through one gateway module:"),
     ("code", GATEWAY_CODE),
     ("p", "When the API key is missing or the API fails, every agent falls back: the Compliance Agent returns the rule engine's "
           "results, the Receipt Agent asks the member to type the values, the Planner copies last semester's lines and the "
-          "Orchestrator routes by keywords. A banner tells the user the AI is offline (QA-AV-01)."),
+          "AI Assistant routes by keywords. A banner tells the user the AI is offline (QA-AV-01)."),
     ("p", "For the Year-End Handoff, the code first checks for open items (pending reimbursements, approved expenses without a "
           "receipt) and blocks the handoff if there are any. It then collects the year's numbers (spending per line item, "
           "funding requests, rejected reimbursements and the Audit Agent's findings) and the Audit Agent writes the summary "
@@ -182,7 +204,7 @@ IMPLEMENTATION = [
     ("img", (SHOTS / "07_approvals.png", 6.2)),
     ("caption", "Approvals page with an Audit Agent flag and the adviser-limit note"),
     ("img", (SHOTS / "09_assistant.png", 6.2)),
-    ("caption", "AI Assistant refusing a money action and routing a compliance check"),
+    ("caption", "AI Assistant refusing a money action and running a compliance check"),
     ("img", (SHOTS / "13_handoff_summary.png", 6.2)),
     ("caption", "Year-End Handoff with the summary drafted by the Audit Agent"),
     ("img", (SHOTS / "12_members.png", 6.2)),
@@ -194,7 +216,8 @@ TESTING_OVERVIEW = [
     ("p", "Testing was done at three levels. Unit tests (pytest) cover the rule engine, the citation check, the rule-and-agent "
           "merge, the fallback when the AI fails, and removing names and emails before data is sent to the model. Integration "
           "tests call the REST API with a test database and check every role rule, budgets, funding requests, reimbursements, "
-          "approvals, the assistant, members and the handoff. These 28 tests pass. They run with the AI turned off and the Claude API replaced by a "
+          "approvals, the adviser reminder, the assistant (which tools each role gets, citation checks, refusals and that no "
+          "names are sent to Claude), members and the handoff. These 37 tests pass. They run with the AI turned off and the Claude API replaced by a "
           "fake where needed, so they are repeatable and free."),
     ("p", "System tests follow the use case scenarios below and run in a real browser (Microsoft Edge) with Playwright. "
           "10 system tests cover TS-01 to TS-07; all 10 pass both with the agents on (live Claude API) "
@@ -202,15 +225,16 @@ TESTING_OVERVIEW = [
           "(Problems #3 and #4), one usability defect (the reimbursement form cleared values the member had already typed "
           "when the receipt finished uploading) and one display defect (times were shown in UTC because SQLite does not store "
           "the time zone). All four were fixed."),
-    ("p", "Because agent output can change between runs, the Compliance Agent also has an evaluation set of 20 funding requests "
+    ("p", "Because agent output can change between runs, the Compliance Agent also has an evaluation set of 30 funding requests "
           "with known violations, including paraphrased cases that keyword rules miss (for example a 'margarita bar') and a "
-          "prompt-injection case. The script reports how many expected violations the agent catches, false flags, and the share "
+          "prompt-injection case, amounts exactly at a limit that should pass, and requests with more than one problem. The script reports how many expected violations the agent catches, false flags, and the share "
           "of flags with a valid citation."),
-    ("p", "Result (11/30/2026): the agent caught 22 of the 23 expected violations (95.7%), with no false flags, and every "
-          "flag cited a rule and a handbook section. The one it missed was the 'margarita bar'; it asked about it as a "
-          "question instead of flagging it, so a person still has to check items like that. Each check took between 3.5 "
-          "and 8.8 seconds, under the 20-second target in QA-PE-02. Goal G2 asks for at least 90% on a 30-request test set; "
-          "so far the set has 20 requests, and 10 more will be added before the demo."),
+    ("p", "Result (12/04/2026): the agent caught 31 of the 32 expected violations (96.9%), with no false flags, and every "
+          "flag cited a rule and a handbook section. This meets goal G2 (at least 90% on a 30-request test set). The first "
+          "run on 11/30, with 20 requests, caught 22 of 23. Both times the miss was the 'margarita bar': the agent raised it "
+          "as a question ('looks like alcohol, confirm it is non-alcoholic or remove it') instead of a flag, because no stored "
+          "keyword matched, so a person still has to check items like that. It did flag 'sangria' as alcohol. Each check took "
+          "between 3.9 and 7.4 seconds, under the 20-second target in QA-PE-02."),
 ]
 
 # Results written into the Result column of the copied test tables (keyed by step number).
@@ -223,7 +247,7 @@ TEST_RESULTS = {
     "TS-02-01": {"date": "11/30/2026", "steps": {
         "1": "Pass. Draft saved.",
         "2": "Pass. Agent flagged the food item ($400 over the cap; the test data used food instead of a performer fee) citing Handbook Section 3.2.5 in 6.2 s.",
-        "3": "Pass. Lowered food to $950; no open flags, Ready to Submit, PDF exported.",
+        "3": "Pass. Lowered food to $950; no open flags, Ready to Submit, PDF exported. (In one run the agent also asked whether 40 academic days remain before the event; it was dismissed with a reason.)",
         "4": "Pass. Basic rule check ran, banner shown."}},
     "TS-03-01": {"date": "11/30/2026", "steps": {
         "1": "Pass. Receipt Agent filled store, date and total ($26.98) correctly in 1.9 s; offline, the form asks for manual entry.",
@@ -240,10 +264,10 @@ TEST_RESULTS = {
         "2": "Pass. Audit Agent summary shown for review and edited.",
         "3": "Pass. PDF and CSV saved; incoming treasurer notified in the app (no email yet).",
         "4": "Pass. Incoming is treasurer; old one is read-only (viewer)."}},
-    "TS-06-01": {"date": "11/30/2026", "steps": {
-        "1": "Pass. Orchestrator (agent mode) routed it to the Compliance Agent; answer in 7.5 s.",
+    "TS-06-01": {"date": "12/04/2026", "steps": {
+        "1": "Pass. The AI Assistant ran the Compliance Agent and linked to the request; answer in 18 s.",
         "2": "Pass. Dismissed with reason, logged.",
-        "3": "Pass. Refused, explains approvals are by hand.",
+        "3": "Pass. Fixed refusal: approvals are done by hand by the treasurer or adviser.",
         "4": "Pass. Asks one follow-up question."}},
     "TS-07-01": {"date": "12/01/2026", "steps": {
         "1": "Partly. Invite saved and shown in the app; no email (SendGrid not set up).",
@@ -266,13 +290,13 @@ CONCLUSION = [
         ("Proposal and presentation (10/02)", "Done. AI agents added after presentation feedback."),
         ("Requirements Document (10/27)", "Done."),
         ("Architecture Design (10/30)", "Done."),
-        ("Implementation (11/30)", "All seven use cases working with four specialist agents and the Orchestrator (UC-05 and UC-07 finished 12/01); 28 automated tests and 10 system tests pass."),
-        ("Final Report (11/30)", "This document."),
+        ("Implementation (11/30)", "All seven use cases working with four specialist agents and the AI Assistant (UC-05 and UC-07 finished 12/01; chat assistant and adviser reminder 12/04); 37 automated tests and 10 system tests pass."),
+        ("Final Report (11/30)", "Submitted 11/30; this updated version 12/04."),
         ("Poster (12/04)", "Planned."),
         ("Demonstration (12/11)", "Planned: Planner draft, Compliance check with a cited flag, fix, Receipt Agent, approval and export."),
     ])),
-    ("p", "Before the demonstration, the plan is to run the app on PostgreSQL in Docker Compose, add pgvector search, add "
-          "10 more cases to the Compliance Agent test set and add the adviser reminder from UC-04. Later improvements are Penn State Microsoft sign-in, email through SendGrid, larger agent test sets "
+    ("p", "The app has been developed and tested on SQLite. Running it in Docker Compose with PostgreSQL and adding "
+          "pgvector search are left for later, together with Penn State Microsoft sign-in, email through SendGrid, larger agent test sets "
           "(including real receipt photos), and a usability test with two or three treasurers."),
     ("h2", "Lessons Learnt"),
     ("lib", ("Give the model a safety net. ", "The deterministic rule engine next to the Compliance Agent means a stored rule is never missed, "
@@ -282,8 +306,9 @@ CONCLUSION = [
              "citation against the stored rules. Writing requirements as things a program can verify saved time later.")),
     ("lib", ("Limit what agents can do, not just what they are told. ", "Giving agents only read and suggest tools, and keeping "
              "the role check in code, made the human-in-the-loop rule hold even if a prompt is ignored or a receipt contains "
-             "injected text.")),
-    ("lib", ("Tests find design gaps. ", "Two of the six implementation problems were found by automated tests, not by reading "
+             "injected text. It also made it safe to replace the fixed routing with a flexible chat agent (Problem #7): "
+             "the agent decides what to look up, but it still cannot do anything its tools don't allow.")),
+    ("lib", ("Tests find design gaps. ", "Two of the seven implementation problems were found by automated tests, not by reading "
              "the design. Writing system tests from the use case scenarios was worth it.")),
     ("lib", ("Plan the build earlier. ", "The documents were finished on time but implementation started late. Starting a small "
              "working version right after the architecture design would have left more time for testing with real users.")),
