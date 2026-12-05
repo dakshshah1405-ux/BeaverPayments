@@ -44,6 +44,12 @@ function Row({ e, onChange }: { e: ExpenseView; onChange: () => void }) {
       {me.role === 'treasurer' && e.status === 'pending' && overLimit && (
         <p className="small muted" style={{ marginTop: 8 }}>Over the {money(me.org.adviser_limit_cents)} adviser limit: approving sends it to the adviser for sign-off.</p>
       )}
+      {e.adviser_wait && (
+        <p className={`small ${e.adviser_wait.days >= 5 ? '' : 'muted'}`} style={{ marginTop: 8 }}>
+          Waiting for the adviser for {e.adviser_wait.days} day{e.adviser_wait.days === 1 ? '' : 's'}
+          {e.adviser_wait.reminded_at ? ` · reminder sent ${new Date(e.adviser_wait.reminded_at).toLocaleDateString()}` : ''}
+        </p>
+      )}
       {e.approvals.map((a, i) => (
         <p key={i} className="small muted" style={{ marginTop: 6 }}>{a.decision} by {a.by} ({a.role}){a.reason ? `: ${a.reason}` : ''}</p>
       ))}

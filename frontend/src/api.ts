@@ -79,6 +79,7 @@ export interface ExpenseView {
   receipt: { id: number; store: string | null; total_cents: number | null; purchase_date: string | null } | null
   approvals: { by: string; role: string; decision: string; reason: string | null; at: string }[]
   audit_flags?: string[]
+  adviser_wait?: { days: number; reminded_at: string | null }  // UC-04: waiting for adviser sign-off
 }
 
 export interface Suggestion {
