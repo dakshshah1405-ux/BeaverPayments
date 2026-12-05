@@ -3,6 +3,8 @@ sets their role. The treasurer role itself only changes through the Year-End Han
 
 Invites are in-app for now: the invited person shows up on the sign-in page and joins the first
 time they sign in. Email (SendGrid) and Microsoft sign-in would replace this later."""
+from __future__ import annotations
+
 import re
 
 from fastapi import HTTPException

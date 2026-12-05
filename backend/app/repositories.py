@@ -1,6 +1,8 @@
 """Data access objects. Services call these instead of writing queries (architecture Fig. 3,
 data access layer). Handbook search uses PostgreSQL full-text search on Postgres and a
 simple keyword score on SQLite (development without Docker)."""
+from __future__ import annotations
+
 import re
 
 from sqlalchemy import func, select, text

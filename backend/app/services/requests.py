@@ -1,5 +1,7 @@
 """Funding requests (UC-02): create/edit, validate with the Compliance Agent, resolve flags,
 and export the PDF packet once nothing is open (FR-04 to FR-07)."""
+from __future__ import annotations
+
 import io
 from datetime import date, datetime, timezone
 
