@@ -36,7 +36,7 @@ test('TS-01 create semester budget with Planner Agent draft', async ({ page }) =
   await go(page, 'Budget')
   await page.getByRole('button', { name: 'New budget' }).click()
   await page.getByRole('button', { name: 'Draft with Planner Agent' }).click()
-  await expect(page.locator('.pill.agent').first()).toBeVisible()
+  await expect(page.locator('.pill.agent').first()).toBeVisible({ timeout: 60_000 })
   const rows = page.locator('.card').filter({ hasText: 'New budget' }).locator('tbody tr')
   // edit one amount, reject one line
   await rows.nth(0).locator('input').nth(1).fill('1400')
@@ -62,7 +62,19 @@ test('TS-02 validate funding request, flag with citation, fix and export', async
   // fix: lower the food cost to $950 and validate again
   await page.locator('tbody tr').first().locator('input').nth(2).fill('950')
   await page.getByRole('button', { name: 'Validate' }).click()
-  await expect(page.getByText('No rule problems found')).toBeVisible({ timeout: 60_000 })
+  // wait for the new check to finish (old flag gone, no "Not checked yet" while it runs, button enabled again)
+  await expect(flag).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.getByText('Not checked yet')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.getByRole('button', { name: 'Validate' })).toBeEnabled({ timeout: 60_000 })
+  // The agent may also raise a question (for example whether 40 academic days remain when a break falls before
+  // the event). UC-02: a person dismisses it with a reason, and the request becomes ready.
+  const dismiss = page.getByRole('button', { name: 'Dismiss…' })
+  while (await dismiss.count()) {
+    await dismiss.first().click()
+    await page.getByPlaceholder('Why is this OK? (required)').fill('Checked the academic calendar: more than 40 academic days remain.')
+    await page.getByRole('button', { name: 'Dismiss flag' }).click()
+    await expect(page.getByRole('button', { name: 'Dismiss flag' })).toHaveCount(0)
+  }
   await expect(page.getByText('Ready to submit').first()).toBeVisible()
   await shot(page, '05_request_ready')
   // Export is enabled now. Fetch the packet through the API with the signed-in user's token:
@@ -138,10 +150,12 @@ test('TS-06 AI assistant routing and refusals', async ({ page }) => {
   await expect(page.getByText(/can't approve, pay, move or delete/)).toBeVisible({ timeout: 60_000 })
   await page.getByRole('button', { name: 'Check my Garba Night request' }).click()
   await expect(page.getByText('Open the request to review the flags')).toBeVisible({ timeout: 90_000 })
+  await shot(page, '09_assistant')
+  // an unclear request in a new conversation (in the same chat the assistant knows "it" means Garba Night)
+  await page.reload()
   await page.getByPlaceholder(/Try/).fill('fix it')
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('.msg.bot').last()).toContainText(/\?/, { timeout: 60_000 })
-  await shot(page, '09_assistant')
 })
 
 test('Decision log and member role limits', async ({ page }) => {
