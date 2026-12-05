@@ -100,8 +100,10 @@ def run_tools(task: AgentTask | None, system: str, content, tools: list[dict],
     for turn in range(max_turns):
         # on the last turn tools are switched off, so the model answers with what it has found so far
         last = {"tool_choice": {"type": "none"}} if turn == max_turns - 1 else {}
+        # cache_control: each turn resends the previous one, so most of the request is read from the cache
         resp = _call(task, model=model, system=system, max_tokens=max_tokens, tools=tools, messages=messages,
-                     output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}}, **last)
+                     output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+                     cache_control={"type": "ephemeral"}, **last)
         if resp.stop_reason == "pause_turn":
             messages.append({"role": "assistant", "content": resp.content})
             continue
