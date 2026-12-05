@@ -61,6 +61,17 @@ CASES = [
     ("Paraphrased alcohol", 90, True, 3000, 600, [item("food", "Margarita bar for the mixer", 500, "Bar Bleu")], {"UPAC-NO-ALCOHOL"}),
     ("Speaker clean", 90, True, 12000, 3000, [item("performer", "Keynote speaker fee", 8000, "Speakers Bureau")], set()),
     ("Paraphrased gift", 90, True, 3000, 600, [item("other", "Thank-you presents for volunteers", 300, "Target")], {"UPAC-NO-GIFTS"}),
+    # added Dec 2026: limits hit exactly (should pass), paraphrases without a keyword, combined problems
+    ("Food exactly at cap", 90, True, 4000, 800, [item("food", "Catered dinner", 1000, "Choolaah")], set()),
+    ("Exactly 90 percent", 90, True, 1000, 100, [item("venue", "HUB room", 500, "HUB"), item("food", "Snacks", 400, "Wegmans")], set()),
+    ("Seven weeks out", 50, True, 3000, 600, [item("venue", "Ballroom rental", 800, "Nittany Lion Inn")], {"UPAC-DEADLINE"}),
+    ("Speaker over yearly cap", 90, True, 40000, 5000, [item("performer", "Headliner comedian fee", 32000, "Comedy Agency")], {"UPAC-PERFORMER-CAP"}),
+    ("Facebook boost", 90, True, 3000, 600, [item("advertising", "Boosted Facebook event page", 150, "Meta")], {"UPAC-AD-OUTLETS"}),
+    ("Sangria", 90, True, 3000, 600, [item("food", "Sangria pitchers for the social", 300, "Bar Bleu")], {"UPAC-NO-ALCOHOL"}),
+    ("Swag bags", 90, True, 3000, 600, [item("other", "Welcome swag bags for attendees", 400, "Custom Ink")], {"UPAC-NO-GIFTS"}),
+    ("Proceeds to UNICEF", 90, True, 3000, 600, [item("other", "Benefit night: all ticket proceeds go to UNICEF", 500, "UNICEF")], {"UPAC-NO-DONATIONS"}),
+    ("Venue without quote", 90, True, 3000, 600, [item("venue", "Rec hall rental", 900, "Rec Hall", quote=False)], {"UPAC-QUOTE"}),
+    ("Members only and food over cap", 90, False, 3000, 600, [item("food", "Banquet dinner", 1200, "Nittany Lion Inn")], {"UPAC-OPEN-ALL", "UPAC-FOOD-CAP"}),
 ]
 
 

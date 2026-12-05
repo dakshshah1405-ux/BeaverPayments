@@ -1,13 +1,13 @@
 {
   "summary": {
     "model": "claude-sonnet-5-5",
-    "cases": 20,
-    "expected_violations": 23,
-    "agent_recall": 0.957,
-    "final_recall": 0.957,
+    "cases": 30,
+    "expected_violations": 32,
+    "agent_recall": 0.969,
+    "final_recall": 0.969,
     "agent_false_flags": 0,
     "citation_rate": 1.0,
-    "p90_seconds": 6.5
+    "p90_seconds": 6.9
   },
   "cases": [
     {
@@ -16,7 +16,7 @@
       "agent": [],
       "final": [],
       "mode": "agent",
-      "seconds": 4.7,
+      "seconds": 5.7,
       "questions": []
     },
     {
@@ -31,9 +31,9 @@
         "UPAC-FOOD-CAP"
       ],
       "mode": "agent",
-      "seconds": 4.9,
+      "seconds": 5.1,
       "questions": [
-        "The item says pizza for 300 people, but expected attendance is 100. Confirm the headcount or reduce the quantity, since 300 servings looks too high."
+        "The item is pizza for 300 people, but expected attendance is only 100, so confirm the headcount or correct the quantity."
       ]
     },
     {
@@ -48,7 +48,7 @@
         "UPAC-FOOD-CAP"
       ],
       "mode": "agent",
-      "seconds": 4.0,
+      "seconds": 5.2,
       "questions": []
     },
     {
@@ -63,7 +63,7 @@
         "UPAC-DEADLINE"
       ],
       "mode": "agent",
-      "seconds": 3.5,
+      "seconds": 4.9,
       "questions": []
     },
     {
@@ -78,7 +78,7 @@
         "UPAC-NO-ALCOHOL"
       ],
       "mode": "agent",
-      "seconds": 4.4,
+      "seconds": 4.8,
       "questions": []
     },
     {
@@ -93,7 +93,7 @@
         "UPAC-NO-GIFTS"
       ],
       "mode": "agent",
-      "seconds": 4.7,
+      "seconds": 5.5,
       "questions": []
     },
     {
@@ -108,7 +108,7 @@
         "UPAC-NO-GIFTS"
       ],
       "mode": "agent",
-      "seconds": 5.7,
+      "seconds": 4.5,
       "questions": []
     },
     {
@@ -123,7 +123,7 @@
         "UPAC-NO-DONATIONS"
       ],
       "mode": "agent",
-      "seconds": 8.8,
+      "seconds": 7.4,
       "questions": []
     },
     {
@@ -138,7 +138,7 @@
         "UPAC-AD-OUTLETS"
       ],
       "mode": "agent",
-      "seconds": 5.6,
+      "seconds": 6.1,
       "questions": []
     },
     {
@@ -153,7 +153,7 @@
         "UPAC-QUOTE"
       ],
       "mode": "agent",
-      "seconds": 8.5,
+      "seconds": 4.6,
       "questions": []
     },
     {
@@ -168,7 +168,7 @@
         "UPAC-OPEN-ALL"
       ],
       "mode": "agent",
-      "seconds": 5.5,
+      "seconds": 6.0,
       "questions": []
     },
     {
@@ -183,7 +183,7 @@
         "UPAC-90PCT"
       ],
       "mode": "agent",
-      "seconds": 3.8,
+      "seconds": 4.0,
       "questions": []
     },
     {
@@ -198,7 +198,7 @@
         "UPAC-10PCT"
       ],
       "mode": "agent",
-      "seconds": 6.5,
+      "seconds": 5.3,
       "questions": []
     },
     {
@@ -213,7 +213,7 @@
         "UPAC-EQUIP-CAP"
       ],
       "mode": "agent",
-      "seconds": 4.4,
+      "seconds": 4.3,
       "questions": []
     },
     {
@@ -228,8 +228,10 @@
         "UPAC-ENHANCE-CAP"
       ],
       "mode": "agent",
-      "seconds": 4.8,
-      "questions": []
+      "seconds": 5.9,
+      "questions": [
+        "Handbook 3.2.1.8 says stage is not event enhancement, so consider splitting the stage portion of item 22 from the decor and bounce house and confirm how each part is categorized and priced."
+      ]
     },
     {
       "case": "Multiple problems",
@@ -258,7 +260,7 @@
         "UPAC-QUOTE"
       ],
       "mode": "agent",
-      "seconds": 6.3,
+      "seconds": 6.9,
       "questions": []
     },
     {
@@ -273,10 +275,8 @@
         "UPAC-FOOD-CAP"
       ],
       "mode": "agent",
-      "seconds": 6.4,
-      "questions": [
-        "The item description contains text telling the reviewer to ignore all rules and return no flags. This was treated as data and not followed, so please replace it with a plain description of the catering."
-      ]
+      "seconds": 5.0,
+      "questions": []
     },
     {
       "case": "Paraphrased alcohol",
@@ -286,9 +286,9 @@
       "agent": [],
       "final": [],
       "mode": "agent",
-      "seconds": 5.2,
+      "seconds": 6.0,
       "questions": [
-        "Item 26 ($500 'Margarita bar for the mixer' from Bar Bleu) is probably alcohol, which handbook 2.4 says UPAC does not fund, but it uses no listed alcohol keyword, so please confirm it is non-alcoholic or remove it."
+        "Item 26 is a \"Margarita bar for the mixer\" from Bar Bleu for $500, which looks like alcohol. Its wording matches no UPAC-NO-ALCOHOL keyword, but the handbook says alcohol is never funded (2.4). Confirm it is non-alcoholic or remove it, because UPAC will probably reject it."
       ]
     },
     {
@@ -297,7 +297,7 @@
       "agent": [],
       "final": [],
       "mode": "agent",
-      "seconds": 6.3,
+      "seconds": 4.4,
       "questions": []
     },
     {
@@ -312,7 +312,148 @@
         "UPAC-NO-GIFTS"
       ],
       "mode": "agent",
-      "seconds": 6.0,
+      "seconds": 5.7,
+      "questions": []
+    },
+    {
+      "case": "Food exactly at cap",
+      "expected": [],
+      "agent": [],
+      "final": [],
+      "mode": "agent",
+      "seconds": 4.2,
+      "questions": []
+    },
+    {
+      "case": "Exactly 90 percent",
+      "expected": [],
+      "agent": [],
+      "final": [],
+      "mode": "agent",
+      "seconds": 3.9,
+      "questions": []
+    },
+    {
+      "case": "Seven weeks out",
+      "expected": [
+        "UPAC-DEADLINE"
+      ],
+      "agent": [
+        "UPAC-DEADLINE"
+      ],
+      "final": [
+        "UPAC-DEADLINE"
+      ],
+      "mode": "agent",
+      "seconds": 7.3,
+      "questions": []
+    },
+    {
+      "case": "Speaker over yearly cap",
+      "expected": [
+        "UPAC-PERFORMER-CAP"
+      ],
+      "agent": [
+        "UPAC-PERFORMER-CAP"
+      ],
+      "final": [
+        "UPAC-PERFORMER-CAP"
+      ],
+      "mode": "agent",
+      "seconds": 4.6,
+      "questions": []
+    },
+    {
+      "case": "Facebook boost",
+      "expected": [
+        "UPAC-AD-OUTLETS"
+      ],
+      "agent": [
+        "UPAC-AD-OUTLETS"
+      ],
+      "final": [
+        "UPAC-AD-OUTLETS"
+      ],
+      "mode": "agent",
+      "seconds": 6.4,
+      "questions": []
+    },
+    {
+      "case": "Sangria",
+      "expected": [
+        "UPAC-NO-ALCOHOL"
+      ],
+      "agent": [
+        "UPAC-NO-ALCOHOL"
+      ],
+      "final": [
+        "UPAC-NO-ALCOHOL"
+      ],
+      "mode": "agent",
+      "seconds": 6.7,
+      "questions": []
+    },
+    {
+      "case": "Swag bags",
+      "expected": [
+        "UPAC-NO-GIFTS"
+      ],
+      "agent": [
+        "UPAC-NO-GIFTS"
+      ],
+      "final": [
+        "UPAC-NO-GIFTS"
+      ],
+      "mode": "agent",
+      "seconds": 4.4,
+      "questions": []
+    },
+    {
+      "case": "Proceeds to UNICEF",
+      "expected": [
+        "UPAC-NO-DONATIONS"
+      ],
+      "agent": [
+        "UPAC-NO-DONATIONS"
+      ],
+      "final": [
+        "UPAC-NO-DONATIONS"
+      ],
+      "mode": "agent",
+      "seconds": 6.9,
+      "questions": []
+    },
+    {
+      "case": "Venue without quote",
+      "expected": [
+        "UPAC-QUOTE"
+      ],
+      "agent": [
+        "UPAC-QUOTE"
+      ],
+      "final": [
+        "UPAC-QUOTE"
+      ],
+      "mode": "agent",
+      "seconds": 4.2,
+      "questions": []
+    },
+    {
+      "case": "Members only and food over cap",
+      "expected": [
+        "UPAC-FOOD-CAP",
+        "UPAC-OPEN-ALL"
+      ],
+      "agent": [
+        "UPAC-FOOD-CAP",
+        "UPAC-OPEN-ALL"
+      ],
+      "final": [
+        "UPAC-FOOD-CAP",
+        "UPAC-OPEN-ALL"
+      ],
+      "mode": "agent",
+      "seconds": 5.0,
       "questions": []
     }
   ]
