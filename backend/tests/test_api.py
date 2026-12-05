@@ -168,6 +168,29 @@ def test_large_expense_needs_adviser(env):
     assert r2.json()["status"] == "approved"
 
 
+def test_adviser_reminded_after_5_days(env):
+    """UC-04 exception 2: no adviser answer after 5 days -> reminder, at most once a day."""
+    client, info, as_ = env
+    eid = info["expenses"]["dj_60000"]
+    client.post(f"/api/approvals/{eid}", json={"decision": "approve"}, headers=as_("treasurer"))
+
+    def reminders():
+        with SessionLocal() as db:
+            return db.query(AuditLog).filter(AuditLog.detail.like(f"%Reminder: expense #{eid} %")).count()
+
+    row = client.get("/api/approvals", headers=as_("adviser")).json()[0]
+    assert row["adviser_wait"]["days"] == 0 and reminders() == 0       # not due yet
+    with SessionLocal() as db:
+        from app.models import Approval
+        a = db.scalar(select(Approval).where(Approval.expense_id == eid))
+        a.at = a.at - timedelta(days=6)
+        db.commit()
+    row = client.get("/api/approvals", headers=as_("adviser")).json()[0]
+    assert reminders() == 1 and row["adviser_wait"]["days"] == 6 and row["adviser_wait"]["reminded_at"]
+    client.get("/api/approvals", headers=as_("treasurer"))
+    assert reminders() == 1                                            # not again the same day
+
+
 def test_reject_needs_reason(env):
     client, info, as_ = env
     t = as_("treasurer")

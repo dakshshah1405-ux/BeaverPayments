@@ -1,5 +1,5 @@
 """Reimbursements (UC-03) and approvals (UC-04)."""
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..agents import audit as audit_agent
 from ..agents import receipt as receipt_agent
 from ..audit import audit
-from ..models import Approval, Expense, Membership, Organization, Receipt
+from ..models import Approval, AuditLog, Expense, Membership, Organization, Receipt
 from ..repositories import AgentRepository, BudgetRepository, DecisionRepository, ExpenseRepository
 from ..rules.engine import money
 from .common import ALLOWED_TYPES, MAX_BYTES, Notifier, StorageClient
@@ -26,7 +26,30 @@ def expense_view(db: Session, e: Expense, with_flags: bool = False) -> dict:
                         "at": a.at.isoformat()} for a in e.approvals]}
     if with_flags:
         d["audit_flags"] = audit_agent.expense_flags(db, e)
+        sent = adviser_wait(e)
+        if sent is not None:
+            reminded = last_reminder(db, e.id)
+            d["adviser_wait"] = {"days": (datetime.now(timezone.utc) - sent).days,
+                                 "reminded_at": reminded.isoformat() if reminded else None}
     return d
+
+
+ADVISER_REMIND_AFTER = timedelta(days=5)   # UC-04 exception 2
+
+
+def adviser_wait(e: Expense) -> datetime | None:
+    """When the treasurer sent this expense to the adviser (their approval), if it is still waiting."""
+    if e.status != "waiting_adviser":
+        return None
+    sent = [a.at for a in e.approvals if a.role == "treasurer" and a.decision == "approved"]
+    return sent[-1] if sent else None
+
+
+def last_reminder(db: Session, expense_id: int) -> datetime | None:
+    row = db.scalar(select(AuditLog).where(AuditLog.action == "notify",
+                                           AuditLog.detail.like(f"%Reminder: expense #{expense_id} %"))
+                    .order_by(AuditLog.id.desc()))
+    return row.at if row else None
 
 
 def _org_member(db: Session, org_id: int, role: str) -> Membership | None:
@@ -121,7 +144,29 @@ class ApprovalService:
         self.db = db
         self.repo = ExpenseRepository(db)
 
+    def remind_adviser_if_due(self, org_id: int) -> int:
+        """UC-04 exception 2: if the adviser hasn't signed off after 5 days, remind them (at most once a
+        day). There is no scheduler, so this runs whenever the approval queue is opened. Returns how many
+        reminders were sent."""
+        adviser = _org_member(self.db, org_id, "adviser")
+        if adviser is None:
+            return 0
+        now, sent = datetime.now(timezone.utc), 0
+        for e in self.repo.list(org_id, statuses=("waiting_adviser",)):
+            start = adviser_wait(e)
+            if start is None or now - start < ADVISER_REMIND_AFTER:
+                continue
+            last = last_reminder(self.db, e.id)
+            if last is not None and now - last < timedelta(days=1):
+                continue
+            by = next(a.approver_id for a in reversed(e.approvals) if a.role == "treasurer")
+            Notifier(self.db).notify(by, adviser.user_id, f"Reminder: expense #{e.id} ({money(e.amount_cents)}) "
+                                                          f"has waited {(now - start).days} days for your sign-off")
+            sent += 1
+        return sent
+
     def queue(self, org_id: int, role: str) -> list[dict]:
+        self.remind_adviser_if_due(org_id)
         statuses = ("waiting_adviser",) if role == "adviser" else ("pending", "waiting_adviser")
         return [expense_view(self.db, e, with_flags=True) for e in self.repo.list(org_id, statuses=statuses)]
 
