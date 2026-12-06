@@ -191,9 +191,18 @@ def seed(db, today: date | None = None) -> dict:
             "expenses": {"lights_4299": e2.id, "dj_60000": e3.id}}
 
 
-def main():
+def reset_schema():
+    """Drop everything and rebuild at the newest schema (demo data only; real data uses app.migrate)."""
+    from alembic import command
+
+    from .migrate import alembic_config
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    command.stamp(alembic_config(), "head", purge=True)
+
+
+def main():
+    reset_schema()
     with SessionLocal() as db:
         info = seed(db)
     print("Seeded:", info)

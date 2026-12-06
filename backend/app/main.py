@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
 from .api import agent_routes, auth_routes, finance_routes, org_routes
-from .db import Base, engine
+from .db import engine
+from .migrate import upgrade
 
 app = FastAPI(title="BeaverPayments API", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_credentials=True,
@@ -15,8 +16,9 @@ app.include_router(org_routes.router)
 
 
 @app.on_event("startup")
-def _create_tables():
-    Base.metadata.create_all(engine)
+def _migrate():
+    # Alembic migrations keep existing data when the schema changes (backend/alembic/versions).
+    upgrade()
 
 
 @app.get("/api/health")
