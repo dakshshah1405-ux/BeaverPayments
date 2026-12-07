@@ -88,10 +88,10 @@ TOOLS = {
         "description": "The user's own reimbursements with status, line item and any rejection reason.",
         "input_schema": NO_ARGS}),
     "list_reimbursements": (OFFICERS + ("adviser",), {
-        "description": "All of the organization's reimbursements. Optional status filter: pending, "
-                       "waiting_adviser, approved or rejected.",
+        "description": "All of the organization's reimbursements. Includes vendor bills. Optional status "
+                       "filter: pending, waiting_adviser, approved, rejected or paid.",
         "input_schema": {"type": "object", "properties": {"status": {"type": "string", "enum": [
-            "pending", "waiting_adviser", "approved", "rejected"]}}, "additionalProperties": False}}),
+            "pending", "waiting_adviser", "approved", "rejected", "paid"]}}, "additionalProperties": False}}),
     "list_funding_requests": (OFFICERS + ("adviser",), {
         "description": "The organization's UPAC funding requests with totals, status and open flags.",
         "input_schema": NO_ARGS}),
@@ -193,7 +193,9 @@ class Tools:
     def _expenses(self, submitted_by=None, status=None):
         rows = ExpenseRepository(self.db).list(self.org_id, submitted_by=submitted_by,
                                                statuses=(status,) if status else None)
-        return [{"id": e.id, "amount": _d(e.amount_cents), "line_item": e.line_item.category,
+        return [{"id": e.id, "amount": _d(e.amount_cents), "kind": e.kind, "event": e.event_label,
+                 "line_item": e.line_item.category if e.line_item else None, "funding": e.funding_source,
+                 "paid_from": e.paid_from,
                  "description": gateway.scrub(e.description), "status": e.status, "over_budget": e.over_budget,
                  "submitted_by": self.person(e.submitted_by), "submitted": e.created_at.date().isoformat(),
                  "reject_reason": e.reject_reason,

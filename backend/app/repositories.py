@@ -8,8 +8,8 @@ import re
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from .models import (AgentSuggestion, AgentTask, Approval, Budget, DecisionLog, Expense, Flag,
-                     FundingRequest, HandbookSection, LineItem, Membership, PolicyRule, Receipt, User)
+from .models import (SPENT_STATUSES, AgentSuggestion, AgentTask, Approval, Budget, DecisionLog, EventTag, Expense,
+                     Flag, FundingRequest, HandbookSection, LineItem, Membership, PolicyRule, Receipt, Revenue, User)
 
 
 class BudgetRepository:
@@ -31,13 +31,63 @@ class BudgetRepository:
         rows = self.db.execute(
             select(Expense.line_item_id, func.coalesce(func.sum(Expense.amount_cents), 0))
             .join(LineItem, LineItem.id == Expense.line_item_id)
-            .where(LineItem.budget_id == budget_id, Expense.status == "approved")
+            .where(LineItem.budget_id == budget_id, Expense.status.in_(SPENT_STATUSES))
             .group_by(Expense.line_item_id)).all()
         return {li: int(total) for li, total in rows}
 
     def line_item(self, org_id: int, line_item_id: int) -> LineItem | None:
         li = self.db.get(LineItem, line_item_id)
         return li if li and li.budget.org_id == org_id else None
+
+
+class EventRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list(self, org_id: int, include_archived: bool = False):
+        stmt = select(EventTag).where(EventTag.org_id == org_id)
+        if not include_archived:
+            stmt = stmt.where(EventTag.active.is_(True))
+        return self.db.scalars(stmt.order_by(EventTag.event_date.is_(None), EventTag.event_date, EventTag.name)).all()
+
+    def get(self, org_id: int, event_id: int) -> EventTag | None:
+        ev = self.db.get(EventTag, event_id)
+        return ev if ev and ev.org_id == org_id else None
+
+    def by_name(self, org_id: int, name: str) -> EventTag | None:
+        return self.db.scalar(select(EventTag).where(EventTag.org_id == org_id,
+                                                     func.lower(EventTag.name) == name.strip().lower()))
+
+    def spent_by_event(self, org_id: int) -> dict[int | None, int]:
+        """Approved or paid spending per event tag (None = General or a typed 'Other' name)."""
+        rows = self.db.execute(
+            select(Expense.event_id, func.coalesce(func.sum(Expense.amount_cents), 0))
+            .where(Expense.org_id == org_id, Expense.status.in_(SPENT_STATUSES))
+            .group_by(Expense.event_id)).all()
+        return {ev: int(total) for ev, total in rows}
+
+    def other_names(self, org_id: int) -> list[tuple[str, int, int]]:
+        """Typed 'Other' event names not yet turned into tags: (name, count, total cents)."""
+        rows = self.db.execute(
+            select(Expense.event_other, func.count(), func.coalesce(func.sum(Expense.amount_cents), 0))
+            .where(Expense.org_id == org_id, Expense.event_id.is_(None), Expense.event_other.is_not(None),
+                   Expense.status != "rejected")
+            .group_by(Expense.event_other).order_by(Expense.event_other)).all()
+        return [(n, int(c), int(t)) for n, c, t in rows]
+
+
+class RevenueRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list(self, org_id: int):
+        return self.db.scalars(select(Revenue).where(Revenue.org_id == org_id)
+                               .options(selectinload(Revenue.event), selectinload(Revenue.recorder))
+                               .order_by(Revenue.received_on.desc(), Revenue.id.desc())).all()
+
+    def get(self, org_id: int, rid: int) -> Revenue | None:
+        r = self.db.get(Revenue, rid)
+        return r if r and r.org_id == org_id else None
 
 
 class RequestRepository:
@@ -110,13 +160,17 @@ class ExpenseRepository:
             stmt = stmt.with_for_update()   # UC-04: two officers can't approve the same expense
         return self.db.scalar(stmt)
 
-    def list(self, org_id: int, submitted_by: int | None = None, statuses: tuple[str, ...] | None = None):
+    def list(self, org_id: int, submitted_by: int | None = None, statuses: tuple[str, ...] | None = None,
+             kind: str | None = None):
         stmt = select(Expense).where(Expense.org_id == org_id).options(
-            selectinload(Expense.receipt), selectinload(Expense.approvals), selectinload(Expense.line_item))
+            selectinload(Expense.receipt), selectinload(Expense.approvals), selectinload(Expense.line_item),
+            selectinload(Expense.event))
         if submitted_by is not None:
             stmt = stmt.where(Expense.submitted_by == submitted_by)
         if statuses:
             stmt = stmt.where(Expense.status.in_(statuses))
+        if kind:
+            stmt = stmt.where(Expense.kind == kind)
         return self.db.scalars(stmt.order_by(Expense.id.desc())).all()
 
     def duplicates_of(self, org_id: int, store: str | None, total_cents: int | None, purchase_date, exclude_id=None):

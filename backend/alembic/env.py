@@ -21,9 +21,12 @@ def run_migrations_online() -> None:
     if conn is not None:   # called from app startup with an open connection
         _run(conn)
         return
+    from app.migrate import sqlite_fk_paused
     engine = engine_from_config({"sqlalchemy.url": URL}, prefix="sqlalchemy.", poolclass=pool.NullPool)
     with engine.connect() as c:
-        _run(c)
+        with sqlite_fk_paused(c):
+            _run(c)
+            c.commit()
 
 
 def _run(conn) -> None:

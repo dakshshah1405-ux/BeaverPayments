@@ -27,7 +27,7 @@ def request_view(r: FundingRequest) -> dict:
         "id": r.id, "event_name": r.event_name, "event_date": r.event_date.isoformat(),
         "expected_attendance": r.expected_attendance, "open_to_all_students": r.open_to_all_students,
         "total_program_cost_cents": r.total_program_cost_cents, "asa_balance_cents": r.asa_balance_cents,
-        "budget_id": r.budget_id, "status": r.status, "requested_cents": r.requested_cents,
+        "budget_id": r.budget_id, "event_id": r.event_id, "status": r.status, "requested_cents": r.requested_cents,
         "validated_at": r.validated_at.isoformat() if r.validated_at else None,
         "items": [{"id": i.id, "category": i.category, "description": i.description, "vendor": i.vendor,
                    "amount_cents": i.amount_cents, "has_quote": i.has_quote} for i in r.items],
@@ -73,6 +73,11 @@ class RequestService:
         r.total_program_cost_cents = max(0, int(data.get("total_program_cost_cents") or 0))
         r.asa_balance_cents = max(0, int(data.get("asa_balance_cents") or 0))
         r.budget_id = data.get("budget_id")
+        if data.get("event_id"):
+            from ..repositories import EventRepository
+            if EventRepository(self.db).get(r.org_id, data["event_id"]) is None:
+                raise HTTPException(422, "Pick an event from the list.")
+        r.event_id = data.get("event_id") or None
         items = data.get("items") or []
         if not items:
             raise HTTPException(422, "Add at least one item.")

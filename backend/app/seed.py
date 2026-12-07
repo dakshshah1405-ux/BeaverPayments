@@ -9,8 +9,8 @@ ClubLedger's checks are advisory; the handbook is the authority.
 from datetime import date, timedelta
 
 from .db import Base, SessionLocal, engine
-from .models import (Approval, Budget, Expense, FundingRequest, HandbookSection, LineItem, Membership,
-                     Organization, PolicyRule, Receipt, RequestItem, User)
+from .models import (Approval, Budget, EventTag, Expense, FundingRequest, HandbookSection, LineItem, Membership,
+                     Organization, PolicyRule, Receipt, RequestItem, Revenue, User)
 
 HANDBOOK = [
     ("2.2.1", "Funding limit: share of program cost",
@@ -111,11 +111,18 @@ def seed(db, today: date | None = None) -> dict:
     for key, u in users.items():
         db.add(Membership(user_id=u.id, org_id=org.id, role=key.rstrip("2")))
 
-    for ref, title, text in HANDBOOK:
-        db.add(HandbookSection(ref=ref, title=title, text=text))
-    for code, rtype, title, cat, thr, params, ref in RULES:
-        db.add(PolicyRule(code=code, rule_type=rtype, title=title, category=cat, threshold_cents=thr,
-                          params=params, handbook_ref=ref))
+    add_handbook_and_rules(db)
+
+    # SASA event tags (the dropdown on reimbursements and vendor bills)
+    events = {}
+    for name, kind, days, planned in [("Diwali Night", "cultural", -20, 250000), ("Garba Night", "cultural", 95, 400000),
+                                      ("Fall Social", "social", -35, 50000), ("Formal", "social", 120, None),
+                                      ("Cricket Tournament", "sports", 60, 30000)]:
+        ev = EventTag(org_id=org.id, name=name, kind=kind, event_date=today + timedelta(days=days),
+                      semester="Fall 2026", planned_cents=planned, created_by=users["treasurer"].id)
+        db.add(ev)
+        events[name] = ev
+    db.flush()
 
     # past semesters (history for the Planner Agent) with approved spending
     history = {
@@ -151,27 +158,53 @@ def seed(db, today: date | None = None) -> dict:
         cur_lines[cat] = li
     # one approved expense so Food shows spending, plus a pending one for the approvals demo
     e1 = Expense(org_id=org.id, line_item_id=cur_lines["Food"].id, submitted_by=users["member2"].id,
-                 amount_cents=11250, description="Diwali mixer snacks", status="approved")
+                 amount_cents=11250, description="Diwali mixer snacks", status="approved",
+                 event_id=events["Diwali Night"].id, payee_name=users["member2"].name)
     db.add(e1)
     db.flush()
     db.add(Receipt(expense_id=e1.id, uploaded_by=users["member2"].id, file_path="seed-none", media_type="image/png",
                    store="Wegmans", purchase_date=today - timedelta(days=20), total_cents=11250, confirmed=True))
     db.add(Approval(expense_id=e1.id, approver_id=users["treasurer"].id, role="treasurer", decision="approved"))
     e2 = Expense(org_id=org.id, line_item_id=cur_lines["Decorations"].id, submitted_by=users["member2"].id,
-                 amount_cents=4299, description="String lights for Garba Night", status="pending")
+                 amount_cents=4299, description="String lights for Garba Night", status="pending",
+                 event_id=events["Garba Night"].id, payee_name=users["member2"].name)
     db.add(e2)
     db.flush()
     db.add(Receipt(expense_id=e2.id, uploaded_by=users["member2"].id, file_path="seed-none", media_type="image/png",
                    store="Target", purchase_date=today - timedelta(days=3), total_cents=4299, confirmed=True))
     e3 = Expense(org_id=org.id, line_item_id=cur_lines["Performers"].id, submitted_by=users["officer"].id,
-                 amount_cents=60000, description="DJ deposit (approved contract)", status="pending")
+                 amount_cents=60000, description="DJ deposit (approved contract)", status="pending",
+                 event_id=events["Garba Night"].id, payee_name=users["officer"].name)
     db.add(e3)
     db.flush()
     db.add(Receipt(expense_id=e3.id, uploaded_by=users["officer"].id, file_path="seed-none", media_type="application/pdf",
                    store="DJ Sound Co.", purchase_date=today - timedelta(days=2), total_cents=60000, confirmed=True))
 
     # Garba Night funding request: food is over the $1,000 cap on purpose (demo step 3)
-    req = FundingRequest(org_id=org.id, budget_id=cur.id, event_name="Garba Night",
+    # SASA money tracking: a UPAC-funded vendor bill waiting to be paid, a club-paid reimbursement
+    # sent straight from the bank account, and ticket revenue. No budget line, so the semester budget
+    # numbers above stay the same.
+    db.add(Expense(org_id=org.id, kind="vendor", event_id=events["Garba Night"].id, funding_source="upac",
+                   payee_name="Choolaah", due_date=today + timedelta(days=96), submitted_by=users["treasurer"].id,
+                   amount_cents=95000, description="Garba Night catering (UPAC approved)", status="approved"))
+    social = Expense(org_id=org.id, kind="reimbursement", event_id=events["Fall Social"].id, funding_source="club",
+                     payee_name=users["member"].name, submitted_by=users["member"].id, amount_cents=8640,
+                     description="Pizza for the Fall Social", status="paid", paid_at=today - timedelta(days=30),
+                     paid_by=users["treasurer"].id, paid_from="bank", payment_ref="Zelle")
+    db.add(social)
+    db.flush()
+    db.add(Receipt(expense_id=social.id, uploaded_by=users["member"].id, file_path="seed-none",
+                   media_type="image/png", store="Faccia Luna", purchase_date=today - timedelta(days=35),
+                   total_cents=8640, confirmed=True))
+    db.add(Approval(expense_id=social.id, approver_id=users["treasurer"].id, role="treasurer", decision="approved"))
+    db.add(Revenue(org_id=org.id, event_id=events["Diwali Night"].id, source="tickets", amount_cents=125000,
+                   description="Ticket sales at the door", received_on=today - timedelta(days=19), deposited_to="asa",
+                   recorded_by=users["treasurer"].id))
+    db.add(Revenue(org_id=org.id, event_id=events["Fall Social"].id, source="tickets", amount_cents=15000,
+                   description="Venmo ticket sales", received_on=today - timedelta(days=36), deposited_to="bank",
+                   recorded_by=users["treasurer"].id))
+
+    req = FundingRequest(org_id=org.id, budget_id=cur.id, event_name="Garba Night", event_id=events["Garba Night"].id,
                          event_date=today + timedelta(days=95), expected_attendance=300, open_to_all_students=True,
                          total_program_cost_cents=420000, asa_balance_cents=90000, created_by=users["treasurer"].id)
     req.items = [
@@ -188,7 +221,16 @@ def seed(db, today: date | None = None) -> dict:
     db.commit()
     return {"org_id": org.id, "users": {k: u.id for k, u in users.items()}, "request_id": req.id,
             "budget_id": cur.id, "lines": {k: v.id for k, v in cur_lines.items()},
-            "expenses": {"lights_4299": e2.id, "dj_60000": e3.id}}
+            "expenses": {"lights_4299": e2.id, "dj_60000": e3.id, "diwali_11250": e1.id, "social_8640": social.id},
+            "events": {k: v.id for k, v in events.items()}}
+
+
+def add_handbook_and_rules(db) -> None:
+    for ref, title, text in HANDBOOK:
+        db.add(HandbookSection(ref=ref, title=title, text=text))
+    for code, rtype, title, cat, thr, params, ref in RULES:
+        db.add(PolicyRule(code=code, rule_type=rtype, title=title, category=cat, threshold_cents=thr,
+                          params=params, handbook_ref=ref))
 
 
 def reset_schema():

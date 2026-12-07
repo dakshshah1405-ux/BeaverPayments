@@ -2,7 +2,8 @@
 Money is stored as integer cents."""
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, TypeDecorator
+from sqlalchemy import (JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, TypeDecorator,
+                        UniqueConstraint, true)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -29,6 +30,32 @@ class Organization(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     adviser_limit_cents: Mapped[int] = mapped_column(Integer, default=50000)
+    # Off for SASA: the treasurer's approval is final. On (the class demo): large expenses also need the adviser.
+    require_adviser_signoff: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+
+
+# Where the money for an expense comes from, and which account it left from.
+FUNDING_SOURCES = ("club", "upac")
+PAID_FROM = ("asa", "bank", "upac")
+SPENT_STATUSES = ("approved", "paid")   # counts as money spent in budgets and event sheets
+EVENT_KINDS = ("cultural", "social", "sports", "general", "other")
+REVENUE_SOURCES = ("tickets", "sponsorship", "donation", "merch", "dues", "other")
+
+
+class EventTag(Base):
+    """An event the club tracks money for (Diwali, Garba Night, Formal...). Submitters pick it from a dropdown."""
+    __tablename__ = "event_tags"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_event_tags_org_name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20), default="other")         # see EVENT_KINDS
+    event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    semester: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    planned_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)   # the event's own budget
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class User(Base):
@@ -96,6 +123,7 @@ class FundingRequest(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
     budget_id: Mapped[int | None] = mapped_column(ForeignKey("budgets.id"), nullable=True)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("event_tags.id"), nullable=True)
     event_name: Mapped[str] = mapped_column(String(200))
     event_date: Mapped[date] = mapped_column(Date)
     expected_attendance: Mapped[int] = mapped_column(Integer, default=0)
@@ -146,19 +174,39 @@ class Flag(Base):
 
 
 class Expense(Base):
+    """Money going out: a member's reimbursement or a bill from a vendor."""
     __tablename__ = "expenses"
     id: Mapped[int] = mapped_column(primary_key=True)
     org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
-    line_item_id: Mapped[int] = mapped_column(ForeignKey("line_items.id"))
+    kind: Mapped[str] = mapped_column(String(20), default="reimbursement", server_default="reimbursement")  # reimbursement | vendor
+    line_item_id: Mapped[int | None] = mapped_column(ForeignKey("line_items.id"), nullable=True)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("event_tags.id"), nullable=True)
+    event_other: Mapped[str | None] = mapped_column(String(120), nullable=True)   # typed name when "Other" was picked
+    funding_source: Mapped[str] = mapped_column(String(10), default="club", server_default="club")  # club | upac
+    payee_name: Mapped[str | None] = mapped_column(String(200), nullable=True)    # vendor, or the person repaid
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     submitted_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     amount_cents: Mapped[int] = mapped_column(Integer)
     description: Mapped[str] = mapped_column(String(300), default="")
-    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | waiting_adviser | approved | rejected
+    # pending | waiting_adviser | approved | rejected | paid
+    status: Mapped[str] = mapped_column(String(30), default="pending")
     over_budget: Mapped[bool] = mapped_column(Boolean, default=False)
     reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
-    line_item: Mapped[LineItem] = relationship()
-    submitter: Mapped[User] = relationship()
+    paid_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    paid_from: Mapped[str | None] = mapped_column(String(10), nullable=True)      # asa | bank | upac
+    payment_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)   # check no., Zelle/Venmo note
+    line_item: Mapped[LineItem | None] = relationship()
+    event: Mapped[EventTag | None] = relationship()
+    submitter: Mapped[User] = relationship(foreign_keys=[submitted_by])
+    payer: Mapped[User | None] = relationship(foreign_keys=[paid_by])
+
+    @property
+    def event_label(self) -> str:
+        if self.event is not None:
+            return self.event.name
+        return f"Other: {self.event_other}" if self.event_other else "General"
     receipt: Mapped["Receipt | None"] = relationship(back_populates="expense", uselist=False, cascade="all, delete-orphan")
     approvals: Mapped[list["Approval"]] = relationship(back_populates="expense", order_by="Approval.id")
 
@@ -188,6 +236,24 @@ class Approval(Base):
     at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     expense: Mapped[Expense] = relationship(back_populates="approvals")
     approver: Mapped[User] = relationship()
+
+
+class Revenue(Base):
+    """Money coming in for an event (tickets, sponsors...). UPAC money is not revenue: UPAC pays the
+    expense directly, so it shows as UPAC-funded spending on the event sheet."""
+    __tablename__ = "revenue"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("event_tags.id"), nullable=True)   # None = General
+    source: Mapped[str] = mapped_column(String(20), default="other")        # see REVENUE_SOURCES
+    description: Mapped[str] = mapped_column(String(300), default="")
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    received_on: Mapped[date] = mapped_column(Date)
+    deposited_to: Mapped[str] = mapped_column(String(10), default="asa")    # asa | bank
+    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    event: Mapped[EventTag | None] = relationship()
+    recorder: Mapped[User] = relationship()
 
 
 class AgentTask(Base):

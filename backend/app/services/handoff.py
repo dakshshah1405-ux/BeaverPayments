@@ -62,11 +62,12 @@ class HandoffService:
         items = []
         for e in ExpenseRepository(self.db).list(org_id, statuses=("pending", "waiting_adviser")):
             who = "waiting for the adviser" if e.status == "waiting_adviser" else "pending"
-            items.append(f"Reimbursement #{e.id} ({money(e.amount_cents)}, {e.line_item.category}) is {who}.")
+            kind = "Vendor bill" if e.kind == "vendor" else "Reimbursement"
+            items.append(f"{kind} #{e.id} ({money(e.amount_cents)}, {e.event_label}) is {who}.")
         active = self.db.scalar(select(Budget).where(Budget.org_id == org_id, Budget.status == "active"))
         if active is not None:
-            for e in ExpenseRepository(self.db).list(org_id, statuses=("approved",)):
-                if e.line_item.budget_id == active.id and e.receipt is None:
+            for e in ExpenseRepository(self.db).list(org_id, statuses=("approved", "paid")):
+                if e.kind == "reimbursement" and e.line_item is not None and e.line_item.budget_id == active.id                         and e.receipt is None:
                     items.append(f"Approved expense #{e.id} ({money(e.amount_cents)}) has no receipt.")
         return items
 
@@ -197,12 +198,13 @@ class HandoffService:
     def report_csv(self, org_id: int) -> bytes:
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["expense_id", "semester", "line_item", "description", "amount", "status", "submitted_by",
+        w.writerow(["expense_id", "kind", "event", "semester", "line_item", "description", "amount", "status", "submitted_by",
                     "store", "purchase_date", "decided_by", "created_at"])
         for e in sorted(ExpenseRepository(self.db).list(org_id), key=lambda x: x.id):
             r = e.receipt
             decided = "; ".join(f"{a.decision} by {a.approver.name}" for a in e.approvals)
-            w.writerow([e.id, e.line_item.budget.semester, e.line_item.category, e.description,
+            li = e.line_item
+            w.writerow([e.id, e.kind, e.event_label, li.budget.semester if li else "", li.category if li else "", e.description,
                         f"{e.amount_cents / 100:.2f}", e.status, e.submitter.name, r.store if r else "",
                         r.purchase_date.isoformat() if r and r.purchase_date else "", decided,
                         e.created_at.date().isoformat()])

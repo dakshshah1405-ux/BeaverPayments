@@ -19,10 +19,18 @@ def expense_flags(db: Session, e: Expense) -> list[str]:
         if dups:
             out.append(f"Possible duplicate of expense #{dups[0].id} (same store, date and total).")
     li = e.line_item
-    spent = BudgetRepository(db).spent_by_line_item(li.budget_id).get(li.id, 0)
-    remaining = li.planned_cents - spent
-    if e.amount_cents > remaining:
-        out.append(f"{li.category} has {money(max(remaining, 0))} left; this expense is {money(e.amount_cents)}.")
+    if li is not None:
+        spent = BudgetRepository(db).spent_by_line_item(li.budget_id).get(li.id, 0)
+        remaining = li.planned_cents - spent
+        if e.amount_cents > remaining:
+            out.append(f"{li.category} has {money(max(remaining, 0))} left; this expense is {money(e.amount_cents)}.")
+    ev = e.event
+    if ev is not None and ev.planned_cents is not None:
+        from ..repositories import EventRepository
+        left = ev.planned_cents - EventRepository(db).spent_by_event(e.org_id).get(ev.id, 0)
+        if e.amount_cents > left:
+            out.append(f"{ev.name} has {money(max(left, 0))} left of its {money(ev.planned_cents)} budget; "
+                       f"this is {money(e.amount_cents)}.")
     return out
 
 
@@ -35,7 +43,7 @@ def find_issues(db: Session, org_id: int) -> list[dict]:
             s = spent.get(li.id, 0)
             if s > li.planned_cents:
                 issues.append({"type": "over_budget", "text": f"{b.semester} {li.category}: spent {money(s)} of {money(li.planned_cents)} planned."})
-    for e in ExpenseRepository(db).list(org_id, statuses=("pending", "waiting_adviser", "approved")):
+    for e in ExpenseRepository(db).list(org_id, statuses=("pending", "waiting_adviser", "approved", "paid")):
         for f in expense_flags(db, e):
             if f.startswith("Possible duplicate"):
                 issues.append({"type": "duplicate", "text": f"Expense #{e.id} ({money(e.amount_cents)}): {f}"})
