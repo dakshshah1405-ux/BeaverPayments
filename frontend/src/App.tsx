@@ -12,6 +12,10 @@ import Assistant from './pages/Assistant'
 import Decisions from './pages/Decisions'
 import Members from './pages/Members'
 import Handoff from './pages/Handoff'
+import VendorBills from './pages/VendorBills'
+import { EventSheetPage, EventSummary } from './pages/Events'
+import Ledger from './pages/Ledger'
+import Settings from './pages/Settings'
 
 interface Session {
   me: Me
@@ -22,14 +26,18 @@ export const useSession = () => useContext(SessionCtx)!
 
 const NAV: { to: string; label: string; roles: Role[]; agent?: boolean }[] = [
   { to: '/', label: 'Dashboard', roles: ['treasurer', 'officer', 'member', 'adviser', 'viewer'] },
-  { to: '/budget', label: 'Budget', roles: ['treasurer', 'officer', 'member', 'adviser', 'viewer'] },
-  { to: '/requests', label: 'Funding requests', roles: ['treasurer', 'officer', 'adviser'] },
+  { to: '/events', label: 'Events', roles: ['treasurer', 'officer', 'adviser', 'viewer'] },
   { to: '/reimbursements', label: 'Reimbursements', roles: ['treasurer', 'officer', 'member', 'adviser'] },
-  { to: '/approvals', label: 'Approvals', roles: ['treasurer', 'adviser'] },
+  { to: '/vendors', label: 'Vendor bills', roles: ['treasurer', 'officer', 'adviser', 'viewer'] },
+  { to: '/approvals', label: 'Approvals', roles: ['treasurer', 'officer', 'adviser'] },
+  { to: '/ledger', label: 'Ledger', roles: ['treasurer', 'officer', 'adviser', 'viewer'] },
+  { to: '/budget', label: 'Semester budget', roles: ['treasurer', 'officer', 'member', 'adviser', 'viewer'] },
+  { to: '/requests', label: 'UPAC funding requests', roles: ['treasurer', 'officer', 'adviser'] },
   { to: '/assistant', label: 'AI Assistant', roles: ['treasurer', 'officer', 'member', 'adviser'], agent: true },
   { to: '/decisions', label: 'Decision log', roles: ['treasurer', 'officer', 'adviser'] },
   { to: '/members', label: 'Members', roles: ['treasurer'] },
   { to: '/handoff', label: 'Year-End Handoff', roles: ['treasurer'] },
+  { to: '/settings', label: 'Settings', roles: ['treasurer'] },
 ]
 
 export default function App() {
@@ -95,7 +103,12 @@ export default function App() {
             {can(['treasurer', 'officer', 'adviser']) && <Route path="/requests" element={<Requests />} />}
             {can(['treasurer', 'officer', 'adviser']) && <Route path="/requests/:id" element={<RequestDetail />} />}
             <Route path="/reimbursements" element={<Reimbursements />} />
-            {can(['treasurer', 'adviser']) && <Route path="/approvals" element={<Approvals />} />}
+            {can(['treasurer', 'officer', 'adviser']) && <Route path="/approvals" element={<Approvals />} />}
+            {can(['treasurer', 'officer', 'adviser', 'viewer']) && <Route path="/events" element={<EventSummary />} />}
+            {can(['treasurer', 'officer', 'adviser', 'viewer']) && <Route path="/events/:key" element={<EventSheetPage />} />}
+            {can(['treasurer', 'officer', 'adviser', 'viewer']) && <Route path="/vendors" element={<VendorBills />} />}
+            {can(['treasurer', 'officer', 'adviser', 'viewer']) && <Route path="/ledger" element={<Ledger />} />}
+            {can(['treasurer']) && <Route path="/settings" element={<Settings />} />}
             <Route path="/assistant" element={<Assistant />} />
             {can(['treasurer', 'officer', 'adviser']) && <Route path="/decisions" element={<Decisions />} />}
             {can(['treasurer']) && <Route path="/members" element={<Members />} />}

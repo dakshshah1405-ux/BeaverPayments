@@ -194,7 +194,7 @@ def submit_vendor_bill(body: VendorBillIn, actor: Actor = Depends(require_roles(
 
 
 @router.get("/vendor-bills")
-def list_vendor_bills(actor: Actor = Depends(require_roles(*OFFICERS, "adviser", action="vendor.list")),
+def list_vendor_bills(actor: Actor = Depends(require_roles(*OFFICERS, "adviser", "viewer", action="vendor.list")),
                       db: Session = Depends(get_db)):
     return ReimburseService(db).all(actor.org_id, kind="vendor")
 
@@ -282,7 +282,7 @@ class RevenueIn(BaseModel):
     deposited_to: str | None = None
 
 
-READERS = (*OFFICERS, "adviser")
+READERS = (*OFFICERS, "adviser", "viewer")   # read-only pages; a former treasurer keeps access
 
 
 @router.get("/revenue")

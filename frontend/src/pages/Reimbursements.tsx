@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api, money, toCents, type BudgetView, type ExpenseView } from '../api'
+import { ACCOUNT_LABEL, api, money, toCents, type ExpenseView } from '../api'
 import { useSession } from '../App'
+import { EventPicker, FundingPicker, GENERAL, useEvents, type EventChoice } from './EventPicker'
 
 interface UploadRes {
   receipt_id: number
@@ -12,7 +13,7 @@ interface UploadRes {
 
 const STATUS: Record<string, [string, string]> = {
   pending: ['warn', 'Pending'], waiting_adviser: ['warn', 'Waiting for adviser'],
-  approved: ['ok', 'Approved'], rejected: ['bad', 'Rejected'],
+  approved: ['ok', 'Approved, not paid yet'], rejected: ['bad', 'Rejected'], paid: ['ok', 'Paid'],
 }
 
 export function StatusPill({ s }: { s: string }) {
@@ -20,23 +21,30 @@ export function StatusPill({ s }: { s: string }) {
   return <span className={`pill ${cls}`}>{label}</span>
 }
 
+/** "from Bank account on 2026-11-02 · Zelle" under a status pill. */
+export function PaidNote({ e }: { e: ExpenseView }) {
+  if (e.status !== 'paid') return null
+  return (
+    <div className="small muted">
+      from {ACCOUNT_LABEL[e.paid_from ?? ''] ?? '—'} {e.paid_at ? `on ${e.paid_at}` : ''}{e.payment_ref ? ` · ${e.payment_ref}` : ''}
+    </div>
+  )
+}
+
 function Submit({ onDone }: { onDone: () => void }) {
-  const [budget, setBudget] = useState<BudgetView | null>(null)
+  const { events } = useEvents()
+  const [event, setEvent] = useState<EventChoice>(GENERAL)
+  const [funding, setFunding] = useState<'club' | 'upac'>('club')
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [up, setUp] = useState<UploadRes | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [lineItem, setLineItem] = useState('')
   const [store, setStore] = useState('')
   const [pdate, setPdate] = useState('')
   const [total, setTotal] = useState('')
   const [desc, setDesc] = useState('')
   const [elapsed, setElapsed] = useState('')
-
-  useEffect(() => {
-    api.get<BudgetView[]>('/budgets').then((bs) => setBudget(bs.find((b) => b.status === 'active') ?? bs[0] ?? null))
-  }, [])
 
   const choose = async (f: File | null) => {
     setFile(f); setUp(null); setErr('')
@@ -60,16 +68,18 @@ function Submit({ onDone }: { onDone: () => void }) {
     }
   }
 
-  const li = budget?.line_items.find((l) => String(l.id) === lineItem)
+  const ev = events.find((x) => x.id === event.event_id)
+  const left = ev && ev.planned_cents != null ? ev.planned_cents - (ev.spent_cents ?? 0) : null
   const amount = toCents(total)
-  const over = li ? amount > li.remaining_cents : false
-  const canSubmit = !!up && !!li && amount > 0 && !busy
+  const over = left != null && amount > left
+  const otherMissing = event.event_other !== null && !event.event_other.trim()
+  const canSubmit = !!up && amount > 0 && !otherMissing && !busy
 
   const submit = async () => {
     setBusy(true); setErr('')
     try {
       await api.post('/reimbursements', {
-        receipt_id: up!.receipt_id, line_item_id: li!.id, amount_cents: amount, store: store || null,
+        receipt_id: up!.receipt_id, ...event, funding_source: funding, amount_cents: amount, store: store || null,
         purchase_date: pdate || null, description: desc, suggestion_id: up!.suggestion_id,
       })
       onDone()
@@ -100,18 +110,15 @@ function Submit({ onDone }: { onDone: () => void }) {
             </div>
           )}
           <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
-            <label className="field"><span>2. Budget line</span>
-              <select value={lineItem} onChange={(e) => setLineItem(e.target.value)}>
-                <option value="">Pick one…</option>
-                {budget?.line_items.map((l) => <option key={l.id} value={l.id}>{l.category} ({money(l.remaining_cents)} left)</option>)}
-              </select>
-            </label>
+            <EventPicker label="2. Which event was it for?" value={event} onChange={setEvent} />
+            <FundingPicker label="Paid for by" value={funding} onChange={setFunding} />
             <label className="field"><span>Total paid ($)</span><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} /></label>
             <label className="field"><span>Store</span><input value={store} onChange={(e) => setStore(e.target.value)} /></label>
             <label className="field"><span>Purchase date</span><input type="date" value={pdate} onChange={(e) => setPdate(e.target.value)} /></label>
           </div>
           <label className="field" style={{ marginBottom: 12 }}><span>What was it for?</span><input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="e.g. Snacks for general body meeting" /></label>
-          {over && <div className="banner warn">{li!.category} only has {money(li!.remaining_cents)} left. You can still submit; the treasurer will see a flag.</div>}
+          <p className="small muted">Not sure if UPAC covers it? Leave "Club funds"; the treasurer can change it.</p>
+          {over && <div className="banner warn">{ev!.name} only has {money(left)} left in its budget. You can still submit; the treasurer will see a flag.</div>}
           <button className="primary" disabled={!canSubmit} onClick={submit}>3. Confirm and submit</button>
         </div>
       </div>
@@ -133,16 +140,16 @@ export default function Reimbursements() {
 
   const list = (rows: ExpenseView[], showWho: boolean) => (
     <table>
-      <thead><tr><th>#</th>{showWho && <th>By</th>}<th>Line</th><th>Store</th><th className="num">Amount</th><th>Status</th></tr></thead>
+      <thead><tr><th>#</th>{showWho && <th>By</th>}<th>Event</th><th>Store</th><th className="num">Amount</th><th>Status</th></tr></thead>
       <tbody>
         {rows.map((e) => (
           <tr key={e.id}>
             <td>{e.id}</td>
             {showWho && <td>{e.submitted_by.name}</td>}
-            <td>{e.line_item.category}</td>
+            <td>{e.event_label}<div className="small muted">{e.funding_source === 'upac' ? 'UPAC' : 'Club funds'}</div></td>
             <td>{e.receipt?.store ?? '—'}<div className="small muted">{e.description}</div></td>
             <td className="num">{money(e.amount_cents)}{e.over_budget && <div><span className="pill bad">over budget</span></div>}</td>
-            <td><StatusPill s={e.status} />{e.reject_reason && <div className="small muted">{e.reject_reason}</div>}</td>
+            <td><StatusPill s={e.status} /><PaidNote e={e} />{e.reject_reason && <div className="small muted">{e.reject_reason}</div>}</td>
           </tr>
         ))}
         {!rows.length && <tr><td colSpan={6} className="muted">Nothing yet.</td></tr>}

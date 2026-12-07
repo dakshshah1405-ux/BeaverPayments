@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const SHOTS = path.resolve(__dirname, '..', '..', 'report', 'screenshots')
+// The class report's screenshots by default; set SHOTS_DIR to keep them somewhere else.
+const SHOTS = process.env.SHOTS_DIR ? path.resolve(process.env.SHOTS_DIR) : path.resolve(__dirname, '..', '..', 'report', 'screenshots')
+fs.mkdirSync(SHOTS, { recursive: true })
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false })
 
 // 1x1 PNG used as a receipt photo when the AI is offline (values are typed in by hand)
@@ -89,19 +91,22 @@ test('TS-02 validate funding request, flag with citation, fix and export', async
   fs.writeFileSync(path.join(SHOTS, 'garba_night_packet.pdf'), pdf)
 })
 
-test('TS-03 submit reimbursement (over-budget flag)', async ({ page }) => {
-  await login(page, 'Priya Patel')
+async function newReimbursement(page: Page, event: string, total: string, store: string, what: string) {
   await go(page, 'Reimbursements')
   await page.getByRole('button', { name: 'New reimbursement' }).click()
   await page.locator('input[type=file]').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: PNG })
   // wait for the Receipt Agent's answer (filled-in values, or a request to type them when the AI is offline)
   await expect(page.getByText(/Receipt Agent filled this in|Please type the store/)).toBeVisible({ timeout: 60_000 })
-  const line = page.locator('select').first()
-  await line.selectOption((await line.locator('option', { hasText: 'Marketing' }).getAttribute('value'))!)
-  await page.getByLabel('Total paid ($)').fill('250')
-  await page.getByLabel('Store').fill('FedEx Office')
-  await page.getByLabel('What was it for?').fill('Garba Night posters')
-  await expect(page.getByText(/only has .* left/)).toBeVisible()
+  await page.getByLabel('2. Which event was it for?').selectOption({ label: event })
+  await page.getByLabel('Total paid ($)').fill(total)
+  await page.getByLabel('Store').fill(store)
+  await page.getByLabel('What was it for?').fill(what)
+}
+
+test('TS-03 submit reimbursement tagged with an event (over-budget flag)', async ({ page }) => {
+  await login(page, 'Priya Patel')
+  await newReimbursement(page, 'Cricket Tournament', '350', 'Dick\'s Sporting Goods', 'Bats and tape balls')
+  await expect(page.getByText(/Cricket Tournament only has .* left/)).toBeVisible()   // $300 event budget
   await shot(page, '06_reimbursement_form')
   await page.getByRole('button', { name: 'Confirm and submit' }).click()
   await expect(page.getByText('Submitted. The treasurer has been notified.')).toBeVisible()
@@ -113,7 +118,7 @@ test('TS-05 step 1: handoff is blocked while reimbursements are pending', async 
   await go(page, 'Year-End Handoff')
   await page.getByRole('button', { name: 'Start Year-End Handoff' }).click()
   await expect(page.getByText('Resolve these open items before the handoff.')).toBeVisible()
-  await expect(page.getByText(/Reimbursement #\d+ \(\$250\.00, Marketing\) is pending/)).toBeVisible()
+  await expect(page.getByText(/Reimbursement #\d+ \(\$350\.00, Cricket Tournament\) is pending/)).toBeVisible()
   await shot(page, '11_handoff_blocked')
 })
 
@@ -128,10 +133,10 @@ test('TS-04 approvals: treasurer, adviser sign-off, reject needs reason', async 
   const dj = page.locator('.card').filter({ hasText: '$600.00' })
   await dj.getByRole('button', { name: 'Approve' }).click()
   await expect(dj.getByText('Waiting for adviser')).toBeVisible()
-  const posters = page.locator('.card').filter({ hasText: '$250.00' })
+  const posters = page.locator('.card').filter({ hasText: '$350.00' })
   await posters.getByRole('button', { name: 'Reject…' }).click()
   await expect(posters.getByRole('button', { name: 'Reject', exact: true })).toBeDisabled()
-  await posters.getByPlaceholder('Reason (required)').fill('Posters go through Student Org Printing (3.2.7.2)')
+  await posters.getByPlaceholder('Reason (required)').fill('Over the tournament budget; buy half now')
   await posters.getByRole('button', { name: 'Reject', exact: true }).click()
   await expect(posters).toHaveCount(0)
 
@@ -141,6 +146,40 @@ test('TS-04 approvals: treasurer, adviser sign-off, reject needs reason', async 
   await shot(page, '08_adviser_signoff')
   await page.locator('.card').filter({ hasText: '$600.00' }).getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByText('Nothing is waiting.')).toBeVisible()
+})
+
+test('SASA: reimbursement for an event, approved, paid from the bank, shows on the event sheet', async ({ page }) => {
+  await login(page, 'Priya Patel')
+  await newReimbursement(page, 'Diwali Night', '45', 'India Bazaar', 'Diyas and rangoli colors')
+  await page.getByRole('button', { name: 'Confirm and submit' }).click()
+  await expect(page.getByText('Submitted. The treasurer has been notified.')).toBeVisible()
+  await expect(page.locator('tr', { hasText: '$45.00' }).getByText('Diwali Night')).toBeVisible()
+
+  await login(page, 'Daksh Shah')
+  await go(page, 'Approvals')
+  const card = page.locator('.card').filter({ hasText: '$45.00' })
+  await card.getByRole('button', { name: 'Approve' }).click()
+  await expect(card).toHaveCount(0)
+  await page.getByRole('button', { name: /^To pay/ }).click()
+  const pay = page.locator('.card').filter({ hasText: '$45.00' })
+  await pay.getByRole('button', { name: 'Mark paid…' }).click()
+  await pay.getByLabel('Paid from').selectOption('bank')
+  await pay.getByLabel('Reference (optional)').fill('Zelle')
+  await pay.getByRole('button', { name: 'Mark paid', exact: true }).click()
+  await expect(page.locator('tr', { hasText: '$45.00' }).getByText('from Bank account')).toBeVisible()   // "Recently paid"
+
+  await go(page, 'Events')
+  await page.getByRole('link', { name: 'Diwali Night' }).click()
+  await expect(page.getByRole('heading', { name: 'Diwali Night' })).toBeVisible()
+  const row = page.locator('tr', { hasText: 'Diyas and rangoli colors' })
+  await expect(row.getByText('from Bank account')).toBeVisible()
+  await expect(page.getByText('$1,250.00').first()).toBeVisible()          // seeded ticket revenue
+  await shot(page, '15_event_sheet')
+
+  await go(page, 'Ledger')
+  await page.getByLabel('Account').selectOption('bank')
+  await expect(page.locator('tr', { hasText: 'Diyas and rangoli colors' })).toBeVisible()
+  await expect(page.locator('tr', { hasText: 'Diwali mixer snacks' })).toHaveCount(0)
 })
 
 test('TS-06 AI assistant routing and refusals', async ({ page }) => {
@@ -161,7 +200,7 @@ test('TS-06 AI assistant routing and refusals', async ({ page }) => {
 test('Decision log and member role limits', async ({ page }) => {
   await login(page, 'Daksh Shah')
   await go(page, 'Decision log')
-  await expect(page.getByText('Expense #').first()).toBeVisible()
+  await expect(page.getByText(/(Reimbursement|Vendor bill) #\d+/).first()).toBeVisible()
   await shot(page, '10_decision_log')
   await login(page, 'Priya Patel')
   await expect(page.getByRole('link', { name: 'Approvals' })).toHaveCount(0)

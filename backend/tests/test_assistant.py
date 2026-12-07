@@ -28,6 +28,7 @@ def test_tools_are_read_only_and_limited_by_role():
         assert not any(w in n for n in names for w in WRITE_WORDS), names
     member = {t["name"] for t in assistant.tools_for("member")}
     assert member == {"search_handbook", "list_rules", "budget_summary", "my_reimbursements"}
+    assert "event_summary" in {t["name"] for t in assistant.tools_for("officer")}
     assert {"check_funding_request", "draft_budget", "run_audit"} <= {t["name"] for t in assistant.tools_for("treasurer")}
     assert "draft_budget" not in {t["name"] for t in assistant.tools_for("officer")}
     assert "check_funding_request" not in {t["name"] for t in assistant.tools_for("adviser")}
@@ -69,12 +70,17 @@ def test_money_actions_get_the_fixed_refusal(env, monkeypatch):
 
 def test_member_names_are_not_sent_to_claude(env, monkeypatch):
     client, info, as_ = env
-    fake, seen = _fake([("list_reimbursements", {}), ("decision_log", {})],
+    # a reimbursement paid back to a member shows up in the decision log and on the event sheet
+    eid = info["expenses"]["diwali_11250"]
+    client.post(f"/api/expenses/{eid}/pay", json={"paid_from": "bank"}, headers=as_("treasurer"))
+    fake, seen = _fake([("list_reimbursements", {}), ("decision_log", {}), ("event_summary", {"event": "diwali"}),
+                        ("event_summary", {"event": "Fall Social"})],
                        {"reply": "ok", "refs": [], "refused_action": False})
     monkeypatch.setattr(gateway, "run_tools", fake)
     client.post("/api/assistant", headers=as_("treasurer"), json={"text": "who submitted what?"})
-    sent = json.dumps([seen["list_reimbursements"], seen["decision_log"]]) + seen["system"]
-    for name in ("Daksh", "Priya", "Rohan", "Anita"):
+    sent = json.dumps([seen["list_reimbursements"], seen["decision_log"], seen["event_summary"]]) + seen["system"]
+    assert seen["event_summary"]["event"] == "Fall Social"
+    for name in ("Daksh", "Priya", "Rohan", "Anita", "Arjun"):
         assert name not in sent
     assert "member #" in sent or "you" in sent
 

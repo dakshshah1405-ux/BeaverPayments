@@ -6,7 +6,7 @@ export interface Me {
   id: number
   name: string
   role: Role
-  org: { id: number; name: string; adviser_limit_cents: number }
+  org: { id: number; name: string; adviser_limit_cents: number; require_adviser_signoff: boolean }
   ai_available: boolean
 }
 
@@ -58,6 +58,7 @@ export interface RequestView {
   total_program_cost_cents: number
   asa_balance_cents: number
   budget_id: number | null
+  event_id: number | null
   status: 'draft' | 'ready'
   requested_cents: number
   validated_at: string | null
@@ -66,21 +67,128 @@ export interface RequestView {
   can_export: boolean
 }
 
+export type FundingSource = 'club' | 'upac'
+export type Account = 'asa' | 'bank' | 'upac'
+
 export interface ExpenseView {
   id: number
+  kind: 'reimbursement' | 'vendor'
   amount_cents: number
   description: string
-  status: 'pending' | 'waiting_adviser' | 'approved' | 'rejected'
+  status: 'pending' | 'waiting_adviser' | 'approved' | 'rejected' | 'paid'
   over_budget: boolean
   reject_reason: string | null
   created_at: string
-  line_item: { id: number; category: string }
+  line_item: { id: number; category: string } | null
+  event: { id: number; name: string } | null
+  event_other: string | null
+  event_label: string
+  funding_source: FundingSource
+  payee_name: string | null
+  due_date: string | null
+  paid_at: string | null
+  paid_from: Account | null
+  payment_ref: string | null
+  paid_by: string | null
   submitted_by: { id: number; name: string }
   receipt: { id: number; store: string | null; total_cents: number | null; purchase_date: string | null } | null
   approvals: { by: string; role: string; decision: string; reason: string | null; at: string }[]
   audit_flags?: string[]
   adviser_wait?: { days: number; reminded_at: string | null }  // UC-04: waiting for adviser sign-off
 }
+
+export interface EventTag {
+  id: number
+  name: string
+  kind: 'cultural' | 'social' | 'sports' | 'general' | 'other'
+  event_date: string | null
+  semester: string | null
+  planned_cents: number | null
+  active: boolean
+  spent_cents?: number
+}
+
+export interface RevenueView {
+  id: number
+  event: { id: number; name: string } | null
+  event_label: string
+  source: string
+  description: string
+  amount_cents: number
+  received_on: string
+  deposited_to: 'asa' | 'bank'
+  recorded_by: string
+}
+
+export interface MoneyTotals {
+  revenue_cents: number
+  revenue_asa_cents: number
+  revenue_bank_cents: number
+  cost_cents: number
+  upac_cents: number
+  club_cents: number
+  club_asa_cents: number
+  club_bank_cents: number
+  club_unpaid_cents: number
+  pending_cents: number
+  net_cents: number
+}
+
+export interface SummaryRow extends MoneyTotals {
+  key: string
+  event_id: number | null
+  other?: string
+  label: string
+  kind: string
+  event_date: string | null
+  active: boolean
+  planned_cents: number | null
+}
+
+export interface SheetLine {
+  id: number
+  kind: 'reimbursement' | 'vendor'
+  date: string
+  payee: string
+  description: string
+  amount_cents: number
+  status: ExpenseView['status']
+  funding_source: FundingSource
+  paid_from: Account | null
+  event_label: string
+  line_item: string | null
+}
+
+export interface EventSheet {
+  event: EventTag | null
+  label: string
+  other: string | null
+  planned_cents: number | null
+  spending: SheetLine[]
+  revenue: RevenueView[]
+  upac_requests: { id: number; event_name: string; status: string; requested_cents: number }[]
+  totals: MoneyTotals
+}
+
+export interface LedgerRow {
+  type: 'reimbursement' | 'vendor' | 'revenue'
+  id: number
+  date: string
+  event_id: number | null
+  event_label: string
+  party: string
+  description: string
+  amount_cents: number
+  funding_source: FundingSource
+  account: Account | null
+  status: string
+  line_item: string | null
+  reference: string | null
+  submitted_by: string
+}
+
+export const ACCOUNT_LABEL: Record<string, string> = { asa: 'ASA account', bank: 'Bank account', upac: 'UPAC' }
+export const FUNDING_LABEL: Record<string, string> = { club: 'Club funds', upac: 'UPAC' }
 
 export interface Suggestion {
   suggestion_id: number

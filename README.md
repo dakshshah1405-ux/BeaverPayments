@@ -14,6 +14,44 @@ CMPSC 320 project, Fall 2026.
 Agents have read-only tools. They cannot approve, pay or delete anything; every suggestion and human decision
 goes to the Decision Log. Without an API key the app runs in degraded mode (basic rule checks, manual entry).
 
+The version handed in for the class is tagged `class-final` (`git checkout class-final`).
+
+## SASA money tracking
+
+Added after the class for SASA's own bookkeeping:
+
+- **Event tags.** The treasurer adds events (Diwali, Garba Night, Formal, socials, tournaments) under
+  Settings, with an optional budget per event. Reimbursements and vendor bills pick an event from a dropdown,
+  or "General", or "Other" with a typed name. Typed names show up under Settings to turn into a tag.
+- **Funding and payment.** Each expense is paid for by UPAC or by club funds. Once approved, the treasurer
+  marks it paid from the ASA account or the bank account (UPAC-funded items are paid by UPAC).
+- **Vendor bills.** Officers enter money owed to vendors (amount, event, due date, invoice). Vendor bills go
+  through the same approval queue as reimbursements.
+- **Approvals.** The treasurer's approval is final. The adviser step for large expenses is a switch under
+  Settings (off for SASA). Nobody approves their own reimbursement: an officer approves the treasurer's.
+- **Events and Ledger pages.** Each event has an income and spending sheet: revenue (tickets, sponsors...),
+  spending split into UPAC and club funds (from ASA or bank), and net to the club. The Ledger lists every
+  transaction with filters and exports CSV.
+
+## Database changes (migrations)
+
+The schema is managed with Alembic (`backend/alembic/versions`). The API upgrades the database on startup, and
+so does `python -m app.migrate`; existing data is kept. After changing `app/models.py`:
+
+```bash
+cd backend
+.venv/Scripts/python -m alembic revision --autogenerate -m "what changed"   # review the file it writes
+.venv/Scripts/python -m app.migrate
+```
+
+To start a real, empty club database (no demo data), instead of `app.seed`:
+
+```bash
+.venv/Scripts/python -m app.setup_org --treasurer-name "Your Name" --treasurer-email you@psu.edu
+```
+
+`python -m app.seed` wipes the database and loads demo data; don't run it on real data.
+
 ## Run it (development, no Docker)
 
 ```bash
@@ -48,6 +86,7 @@ Uses PostgreSQL (`pgvector/pgvector:pg16`). Not yet tested end to end; the devel
 ```bash
 cd backend && .venv/Scripts/python -m pytest -q          # unit + API tests, AI turned off
 cd e2e && npm install && npx playwright test              # system tests TS-01..TS-07 (needs both servers running; uses installed Edge)
+                                                          # screenshots go to report/screenshots; set SHOTS_DIR to send them elsewhere
 cd backend && .venv/Scripts/python -m tests.eval_compliance   # Compliance Agent eval, calls the real API
 ```
 
@@ -66,6 +105,8 @@ backend/app/repositories.py  data access objects
 backend/app/agents/       gateway (all Claude calls), compliance, receipt, planner, audit, orchestrator
 backend/app/rules/        deterministic UPAC rule engine
 backend/app/seed.py       demo data, UPAC rules and handbook sections
+backend/app/setup_org.py  empty real club (treasurer + UPAC rules, no demo data)
+backend/alembic/          database migrations
 frontend/src/pages/       React pages
 e2e/                      Playwright system tests
 clubledger-docs/          requirements, architecture and other course documents (Markdown)

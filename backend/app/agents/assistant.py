@@ -31,7 +31,7 @@ REFUSAL = ("I can't approve, pay, move or delete anything. Agents only make sugg
            "Approvals are done by hand on the Approvals page by the treasurer or adviser.")
 
 SYSTEM = """You are the AI Assistant in BeaverPayments, a web app that helps a Penn State student organization \
-manage its semester budget, UPAC funding requests and reimbursements. You are talking with a {role} of \
+manage its semester budget, UPAC funding requests, reimbursements, vendor bills and the money in and out for each event. You are talking with a {role} of \
 {org}. Today is {today}.
 
 Use the tools to look things up before answering questions about the organization's money, requests or \
@@ -113,6 +113,13 @@ TOOLS = {
     "run_audit": (OFFICERS + ("adviser",), {
         "description": "Run the Audit Agent: looks for duplicate receipts and over-budget line items.",
         "input_schema": NO_ARGS}),
+    "event_summary": (OFFICERS + ("adviser",), {
+        "description": "Money per club event (Diwali, Garba Night, socials...): revenue, total cost, how much UPAC "
+                       "paid vs the club's own funds (from the ASA or bank account), net to the club, the event's "
+                       "budget and pending amounts. Give an event name for that event's line items; without one, "
+                       "returns every event plus General and typed 'Other' names.",
+        "input_schema": {"type": "object", "properties": {"event": {"type": "string",
+                         "description": "Event name or part of it"}}, "additionalProperties": False}}),
     "decision_log": (OFFICERS + ("adviser",), {
         "description": "Recent decisions people made on agent suggestions and approvals, newest first.",
         "input_schema": {"type": "object", "properties": {"limit": {"type": "integer"}},
@@ -238,6 +245,34 @@ class Tools:
         res = audit.run(self.db, self.org_id, self.user_id)
         self.result = {"type": "audit", "suggestion_id": res["suggestion_id"]}
         return {"summary": res["text"], "issues": [i["text"] for i in res["issues"]]}
+
+    def event_summary(self, a):
+        from ..services.ledger import LedgerService  # avoid import cycle
+        led = LedgerService(self.db)
+
+        def money_(t: dict) -> dict:
+            return {"revenue": _d(t["revenue_cents"]), "total_cost": _d(t["cost_cents"]), "upac_paid": _d(t["upac_cents"]),
+                    "club_paid": _d(t["club_cents"]), "club_from_asa": _d(t["club_asa_cents"]),
+                    "club_from_bank": _d(t["club_bank_cents"]), "club_approved_not_paid": _d(t["club_unpaid_cents"]),
+                    "pending_approval": _d(t["pending_cents"]), "net_to_club": _d(t["net_cents"])}
+
+        rows = led.summary(self.org_id)
+        want = (a.get("event") or "").strip().lower()
+        if not want:
+            return [{"event": gateway.scrub(r["label"]), "date": r["event_date"], "budget": _d(r["planned_cents"]),
+                     **money_(r)} for r in rows]
+        match = next((r for r in rows if r["label"].lower() == want), None) or             next((r for r in rows if want in r["label"].lower()), None)
+        if match is None:
+            return {"error": f"No event matches '{a.get('event')}'", "events": [r["label"] for r in rows]}
+        sheet = led.sheet(self.org_id, match["event_id"], match.get("other"))
+        # Vendors are businesses; reimbursed people are not named (QA-PR-01).
+        return {"event": gateway.scrub(sheet["label"]), "budget": _d(sheet["planned_cents"]), **money_(sheet["totals"]),
+                "spending": [{"date": x["date"], "type": x["kind"], "status": x["status"], "amount": _d(x["amount_cents"]),
+                              "paid_to": x["payee"] if x["kind"] == "vendor" else "a member (reimbursement)",
+                              "what": gateway.scrub(x["description"]), "funding": x["funding_source"],
+                              "paid_from": x["paid_from"]} for x in sheet["spending"]],
+                "revenue": [{"date": r["received_on"], "source": r["source"], "amount": _d(r["amount_cents"]),
+                             "deposited_to": r["deposited_to"]} for r in sheet["revenue"]]}
 
     def decision_log(self, a):
         limit = max(1, min(int(a.get("limit") or 15), 50))

@@ -388,7 +388,9 @@ class ApprovalService:
         e.status, e.paid_at, e.paid_by, e.paid_from = "paid", paid_on, user_id, paid_from
         e.payment_ref = (data.get("payment_ref") or "").strip()[:200] or None
         label = KIND_LABEL[e.kind]
-        DecisionRepository(self.db).record(org_id, f"{label} #{e.id} {money(e.amount_cents)} to {e.payee_name}",
+        # Name vendors, not people: the decision log is shown to the AI Assistant (QA-PR-01).
+        to = f" to {e.payee_name}" if e.kind == "vendor" else ""
+        DecisionRepository(self.db).record(org_id, f"{label} #{e.id} {money(e.amount_cents)} ({e.event_label}){to}",
                                            "paid", user_id, f"from {PAID_FROM_LABEL[paid_from]}"
                                            + (f", ref {e.payment_ref}" if e.payment_ref else ""))
         self.db.commit()

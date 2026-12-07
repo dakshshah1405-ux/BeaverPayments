@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, money, toCents, type FlagView, type RequestItemView, type RequestView } from '../api'
 import { useSession } from '../App'
+import { useEvents } from './EventPicker'
 
 const CATEGORIES = ['food', 'performer', 'venue', 'equipment', 'advertising', 'enhancement', 'travel', 'other']
 
 interface Form {
+  event_id: string          // SASA event tag ('' = none), so the request shows on that event's sheet
   event_name: string
   event_date: string
   expected_attendance: string
@@ -16,12 +18,13 @@ interface Form {
 }
 
 const emptyForm = (): Form => ({
-  event_name: '', event_date: '', expected_attendance: '', open_to_all_students: true,
+  event_id: '', event_name: '', event_date: '', expected_attendance: '', open_to_all_students: true,
   total_program_cost: '', asa_balance: '',
   items: [{ category: 'food', description: '', vendor: '', amount: '', has_quote: false }],
 })
 
 const toForm = (r: RequestView): Form => ({
+  event_id: r.event_id ? String(r.event_id) : '',
   event_name: r.event_name, event_date: r.event_date, expected_attendance: String(r.expected_attendance),
   open_to_all_students: r.open_to_all_students, total_program_cost: String(r.total_program_cost_cents / 100),
   asa_balance: String(r.asa_balance_cents / 100),
@@ -83,6 +86,7 @@ export default function RequestDetail() {
     api.get<RequestView>(`/requests/${id}`).then((r) => { setReq(r); setForm(toForm(r)); setDirty(false) })
   }, [id, isNew])
 
+  const { events } = useEvents()
   const set = (patch: Partial<Form>) => { setForm((f) => ({ ...f, ...patch })); setDirty(true) }
   const setItem = (i: number, patch: Partial<Form['items'][number]>) =>
     set({ items: form.items.map((it, k) => (k === i ? { ...it, ...patch } : it)) })
@@ -92,6 +96,7 @@ export default function RequestDetail() {
     expected_attendance: Number(form.expected_attendance || 0), open_to_all_students: form.open_to_all_students,
     total_program_cost_cents: toCents(form.total_program_cost), asa_balance_cents: toCents(form.asa_balance),
     budget_id: req?.budget_id ?? null,
+    event_id: form.event_id ? Number(form.event_id) : null,
     items: form.items.map((i) => ({ category: i.category, description: i.description, vendor: i.vendor, amount_cents: toCents(i.amount), has_quote: i.has_quote })),
   })
 
@@ -178,6 +183,16 @@ export default function RequestDetail() {
         <div className="card">
           <h2>Event</h2>
           <div className="form-grid">
+            <label className="field"><span>Club event (optional)</span>
+              <select value={form.event_id} disabled={!canEdit} onChange={(e) => {
+                const ev = events.find((x) => String(x.id) === e.target.value)
+                set({ event_id: e.target.value, ...(ev && !form.event_name ? { event_name: ev.name } : {}),
+                      ...(ev?.event_date && !form.event_date ? { event_date: ev.event_date } : {}) })
+              }}>
+                <option value="">Not linked</option>
+                {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
+              </select>
+            </label>
             <label className="field"><span>Event name</span><input value={form.event_name} disabled={!canEdit} onChange={(e) => set({ event_name: e.target.value })} /></label>
             <label className="field"><span>Event date</span><input type="date" value={form.event_date} disabled={!canEdit} onChange={(e) => set({ event_date: e.target.value })} /></label>
             <label className="field"><span>Expected attendance</span><input inputMode="numeric" value={form.expected_attendance} disabled={!canEdit} onChange={(e) => set({ expected_attendance: e.target.value })} /></label>

@@ -42,5 +42,6 @@ def dev_login(body: DevLogin, db: Session = Depends(get_db)):
 def me(actor: Actor = Depends(current_actor)):
     return {"id": actor.user.id, "name": actor.user.name, "role": actor.role,
             "org": {"id": actor.org_id, "name": actor.membership.org.name,
-                    "adviser_limit_cents": actor.membership.org.adviser_limit_cents},
+                    "adviser_limit_cents": actor.membership.org.adviser_limit_cents,
+                    "require_adviser_signoff": actor.membership.org.require_adviser_signoff},
             "ai_available": config.ai_available()}
