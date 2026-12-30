@@ -1,4 +1,6 @@
-# ClubLedger
+# Beaver Payments
+
+*Submitted as ClubLedger for CMPSC 320, Fall 2026.*
 
 A web app that helps Penn State student organizations manage semester budgets, UPAC funding requests,
 reimbursements and approvals, with AI agents that do the paperwork while a person approves every decision.
@@ -113,5 +115,5 @@ clubledger-docs/          requirements, architecture and other course documents 
 report/                   final report builder and screenshots
 ```
 
-UPAC rules are summarized from the UPAC Requestor Handbook (https://upac.psu.edu/handbook). ClubLedger's checks
+UPAC rules are summarized from the UPAC Requestor Handbook (https://upac.psu.edu/handbook). Beaver Payments' checks
 are advisory and are not an official UPAC decision.
